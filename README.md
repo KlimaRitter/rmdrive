@@ -141,7 +141,9 @@ rmfuse ~/remarkable
 ```
 (If you installed with Poetry, you may need to run `poetry run rmfuse`.)
 
-The first time RMfuse is run, it will need a _one-time code_ to get
+Your reMarkable account must have a reMarkable tablet paired with it;
+the cloud refuses access to accounts without one.  The first time RMfuse
+is run, it will need a _one-time code_ to get
 access to your reMarkable Cloud account.  You will be prompted to get
 that code from https://my.remarkable.com/device/desktop/connect, which may
 require logging in to your reMarkable account.  RMfuse uses that code

@@ -196,8 +196,10 @@ class Client:
         resp = await self.request('POST', USER_TOKEN_URL, auth=False,
                                   headers={'authorization': f'Bearer {device_token}'})
         if resp.status_code >= 400 or not resp.text.strip():
+            detail = resp.text.strip()[:200]
             raise AuthError(f'Cannot renew user token from {AUTH_HOST} '
-                            f'(status code {resp.status_code})')
+                            f'(status code {resp.status_code})'
+                            + (f': {detail}' if detail else ''))
         self.config.update({
             'usertoken': resp.text.strip(),
             'usertoken-timestamp': now().timestamp(),
