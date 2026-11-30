@@ -10,6 +10,7 @@ import sys
 
 from xdg import xdg_config_home
 
+from . import compat  # noqa: F401  (must precede rmrl)
 from rmrl import render
 
 log = logging.getLogger(__name__)

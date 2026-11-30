@@ -8,7 +8,7 @@ using the same tools you use on your local system.
 
 ## Installation
 
-RMfuse requires Python 3.7 or later.  It also requires either FUSE3 and
+RMfuse requires Python 3.9 or later.  It also requires either FUSE3 and
 the [pyfuse3 library](https://github.com/libfuse/pyfuse3), or FUSE2 and
 the [llfuse library](https://github.com/python-llfuse/python-llfuse).
 These can be installed from pip with RMfuse, or installed separately
@@ -146,6 +146,14 @@ access to your reMarkable Cloud account.  You will be prompted to get
 that code from https://my.remarkable.com/device/desktop/connect, which may
 require logging in to your reMarkable account.  RMfuse uses that code
 to obtain tokens which it uses in the future to authenticate itself.
+These tokens are stored in `~/.config/rmfuse/auth.json`.  (If you used an
+earlier version of RMfuse, it will try the device registration stored by
+rmcl in `~/.config/rmcl/config.json` first.)
+
+RMfuse talks to the reMarkable Cloud with the same sync protocol the
+reMarkable apps have used since 2023.  If your account is served from a
+different host, you may point RMfuse there with the `RMFUSE_SYNC_HOST` and
+`RMFUSE_AUTH_HOST` environment variables.
 
 Note that RMfuse will not produce any output by default.  (You can use
 `-v` or `-vv` to make it more talkative.)  It does not provide a user
@@ -253,15 +261,30 @@ too late for FUSE to pass the error back to the caller.  RMfuse may be
 able to throw an error earlier, based on the first bytes it receives;
 this will be investigated in the future.
 
+- Annotations made with reMarkable software 3.0 or later use a new file
+format that rmrl cannot yet render.  In `annot` mode, PDFs and EPUBs with
+such annotations are shown without them, and notebooks in this format
+cannot be read (use `orig` or `raw` mode to get the underlying files).
+
 - RMfuse caches open files in memory.  This is bad for large files (too
 much memory used) and small files (we could cache several files).  A more
 sophisticated caching system is planned.
 
+## Development
+
+The tests run against an in-memory imitation of the reMarkable Cloud, so
+they need neither an account nor network access:
+```
+poetry install -E pyfuse3
+poetry run pytest
+```
+
 ## Libraries
 
-RMfuse is powered by [rmcl](https://github.com/rschroll/rmcl), for accessing
-the reMarkable Cloud, and by [rmrl](https://github.com/rschroll/rmrl), for
-rendering annotated documents.  The early development of RMfuse can be found
+RMfuse is powered by [rmrl](https://github.com/rschroll/rmrl), for
+rendering annotated documents.  Earlier versions used
+[rmcl](https://github.com/rschroll/rmcl) for accessing the reMarkable Cloud;
+RMfuse now includes its own client for the cloud's current sync protocol.  The early development of RMfuse can be found
 in the [rmcl repository](https://github.com/rschroll/rmcl)
 
 ## Trademarks

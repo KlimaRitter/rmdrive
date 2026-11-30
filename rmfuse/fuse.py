@@ -4,29 +4,33 @@
 import argparse
 from collections import defaultdict
 import errno
+from importlib import metadata
 import io
+import json
 import logging
 import os
-import pkg_resources
 import platform
 import socket
 import stat
 import sys
+from urllib.parse import urlparse
 
 import bidict
 import trio
 
-from rmcl import Document, Folder, Item, invalidate_cache
-from rmcl.api import get_client_s
-from rmcl.const import ROOT_ID, FileType
-from rmcl.exceptions import ApiError, VirtualItemError
-from rmcl.utils import now
+from .cloud import Document, Folder, Item, invalidate_cache, get_client_s
+from .cloud.const import AUTH_HOST, ROOT_ID, SYNC_HOST, FileType
+from .cloud.exceptions import ApiError, AuthError, RenderError, VirtualItemError
+from .cloud.utils import now
 
 from .config import FSMode, get_config, write_default_config
 from .fuselib import async_op, fuse, is_pyfuse3
 
 log = logging.getLogger(__name__)
-VERSION = pkg_resources.get_distribution('rmfuse').version
+try:
+    VERSION = metadata.version('rmfuse')
+except metadata.PackageNotFoundError:
+    VERSION = 'unknown'
 
 class ModeFile():
 
@@ -136,12 +140,15 @@ class RmApiFS(fuse.Operations):
             return self.mode_file
         try:
             return await Item.get_by_id(id_)
+        except ApiError as error:
+            log.error(f'Could not get file list from cloud: {error}')
+            raise fuse.FUSEError(errno.EREMOTEIO)
         except KeyError:
             # It may be a newly-created file that hasn't been uploaded yet
             for item, _ in self.write_buffers.values():
                 if item.id == id_:
                     return item
-            logging.error(f'Attempt to get non-existent Item {id_}')
+            log.error(f'Attempt to get non-existent Item {id_}')
             raise fuse.FUSEError(errno.ENOENT)
 
     async def filename(self, item, pitem=None):
@@ -209,7 +216,7 @@ class RmApiFS(fuse.Operations):
                 elif self.mode == FSMode.orig:
                     entry.st_size = await item.size()
                 else:
-                    entry.st_size = 0
+                    entry.st_size = len(json.dumps(item.describe(), indent=2)) + 1
             elif isinstance(item, Folder):
                 entry.st_mode = (stat.S_IFDIR | 0o755)
                 entry.st_size = 0
@@ -300,15 +307,25 @@ class RmApiFS(fuse.Operations):
         # Get the contents once and cache in anticipation of multiple read calls.
         if inode not in self.read_buffers:
             item = await self.get_by_id(self.get_id(inode))
-            if self.mode == FSMode.meta:
-                contents = io.BytesIO(f'{item._metadata!r}\n'.encode('utf-8'))
-            elif self.mode == FSMode.raw:
-                contents = await item.raw()
-            elif self.mode == FSMode.annot or (self.mode == FSMode.orig and
-                                            await item.type() == FileType.notes):
-                contents = await item.annotated(**get_config('render'))
-            elif self.mode == FSMode.orig:
-                contents = await item.contents()
+            try:
+                if isinstance(item, ModeFile):
+                    contents = await item.contents()
+                elif self.mode == FSMode.meta:
+                    contents = io.BytesIO(
+                        (json.dumps(item.describe(), indent=2) + '\n').encode('utf-8'))
+                elif self.mode == FSMode.raw:
+                    contents = await item.raw()
+                elif self.mode == FSMode.annot or (self.mode == FSMode.orig and
+                                                await item.type() == FileType.notes):
+                    contents = await item.annotated(**get_config('render'))
+                elif self.mode == FSMode.orig:
+                    contents = await item.contents()
+            except RenderError as error:
+                log.error(str(error))
+                raise fuse.FUSEError(errno.EIO)
+            except ApiError as error:
+                log.error(f'Could not download {item}: {error}')
+                raise fuse.FUSEError(errno.EREMOTEIO)
             self.read_buffers[inode] = contents
 
         return self._get_file_handle(inode)
@@ -505,14 +522,16 @@ def parse_args():
     parser.add_argument('--version', action='version', version=VERSION)
     return parser.parse_args()
 
-def isconnected(host='1.1.1.1', port=80, timeout=1):
+def isconnected(timeout=5):
     # timeout is expressed in seconds
-    try:
-        s = socket.create_connection((host, port), timeout)
-        s.close()
-        return True
-    except:
-        return False
+    for url in (SYNC_HOST, AUTH_HOST):
+        try:
+            host = urlparse(url).hostname
+            socket.create_connection((host, 443), timeout).close()
+            return True
+        except OSError:
+            pass
+    return False
 
 def main():
     options = parse_args()
@@ -545,7 +564,11 @@ def main():
         return errno.EEXIST
 
     # Trigger getting the client, to prompt for one-time code, if needed
-    get_client_s()
+    try:
+        get_client_s()
+    except (AuthError, ApiError) as error:
+        log.error(f'Could not connect to the reMarkable Cloud: {error}')
+        return errno.EACCES
     fuse.init(fs, options.mountpoint, fuse_options)
     log.info(f'Mounting on {options.mountpoint}')
     try:
@@ -556,6 +579,7 @@ def main():
     except KeyboardInterrupt:
         log.info('Exiting due to KeyboardInterrupt')
     except Exception:
+        log.exception('rmfuse failed')
         return 1
     finally:
         fuse.close()

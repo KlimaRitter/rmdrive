@@ -1,0 +1,342 @@
+import io
+import json
+import zipfile
+
+import pytest
+import trio
+
+from rmfuse.cloud import api, cache, items
+from rmfuse.cloud.const import ROOT_ID, TRASH_ID, FileType
+from rmfuse.cloud.exceptions import AuthError, RenderError
+from rmfuse.cloud.index import Entry, format_index, index_hash, parse_index
+from rmfuse.cloud.items import Document, Folder, Item, invalidate_cache
+
+from .fakecloud import FakeCloud
+
+V6_PAGE = b'reMarkable .lines file, version=6          ' + b'\0' * 20
+V5_EMPTY_PAGE = (b'reMarkable .lines file, version=5          '
+                 + (0).to_bytes(4, 'little'))  # zero layers
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    monkeypatch.setenv('RMFUSE_CACHE_FILE', str(tmp_path / 'cache.db'))
+    cache.reset()
+    yield
+    cache.reset()
+    api.set_client(None)
+    items.reset_tree()
+
+
+@pytest.fixture(params=[3, 4])
+def cloud(request, tmp_path):
+    fake = FakeCloud(schema=request.param)
+    fake.install(tmp_path)
+    return fake
+
+
+def run(afunc, *args):
+    return trio.run(afunc, *args)
+
+
+def reload(cloud, tmp_path):
+    """Start over with a fresh client, as if rmfuse were restarted."""
+    cache.reset()
+    cloud.install(tmp_path)
+
+
+# Index files ------------------------------------------------------------------
+
+@pytest.mark.parametrize('schema', [3, 4])
+def test_index_roundtrip(schema):
+    entries = [Entry('ab' * 32, '0', 'b.pdf', 0, 10), Entry('cd' * 32, '0', 'a.metadata', 0, 5)]
+    data = format_index(entries, schema, 'doc')
+    parsed_schema, parsed = parse_index(data)
+    assert parsed_schema == schema
+    assert [e.id for e in parsed] == ['a.metadata', 'b.pdf']  # Sorted
+    if schema == 4:
+        assert data.decode().splitlines()[1] == '0:doc:2:15'
+
+
+def test_index_hash_uses_child_hashes_in_id_order():
+    a = Entry('00' * 32, '0', 'a', 0, 1)
+    b = Entry('11' * 32, '0', 'b', 0, 1)
+    assert index_hash([b, a]) == index_hash([a, b])
+    assert index_hash([a, b]) != index_hash([Entry(b.hash, '0', 'a', 0, 1),
+                                             Entry(a.hash, '0', 'b', 0, 1)])
+
+
+# Reading ----------------------------------------------------------------------
+
+def test_listing(cloud):
+    folder_id = cloud.add_folder('Books')
+    pdf_id = cloud.add_pdf('Paper', parent=folder_id)
+    cloud.add_item('Notes', 'DocumentType', files={'{ID}.content': b'{}'})
+    cloud.add_pdf('Old', parent=TRASH_ID)
+    cloud.add_item('Deleted', 'DocumentType', deleted=True)
+    cloud.add_pdf('Orphan', parent='no-such-folder')
+
+    async def main():
+        root = await Item.get_by_id(ROOT_ID)
+        names = sorted(c.name for c in root.children)
+        assert names == ['.trash', 'Books', 'Notes', 'Orphan']
+        books = await Item.get_by_id(folder_id)
+        assert isinstance(books, Folder)
+        assert [c.name for c in books.children] == ['Paper']
+        paper = await Item.get_by_id(pdf_id)
+        assert isinstance(paper, Document)
+        assert paper.parent == folder_id
+        assert paper.mtime.year == 2023
+        assert await paper.type() == FileType.pdf
+        assert await paper.size() == len(b'%PDF-1.4 fake')
+        trash = await Item.get_by_id(TRASH_ID)
+        assert [c.name for c in trash.children] == ['Old']
+    run(main)
+
+
+def test_contents_and_raw(cloud):
+    pdf_id = cloud.add_pdf('Paper', data=b'%PDF-1.7 hello',
+                           extra={'{ID}/page1.rm': V5_EMPTY_PAGE})
+
+    async def main():
+        doc = await Item.get_by_id(pdf_id)
+        assert (await doc.contents()).read() == b'%PDF-1.7 hello'
+        raw = await doc.raw()
+        data = raw.getvalue()
+        assert len(data) == await doc.raw_size()
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            assert sorted(zf.namelist()) == sorted(
+                [f'{pdf_id}.metadata', f'{pdf_id}.content', f'{pdf_id}.pdf',
+                 f'{pdf_id}/page1.rm'])
+            assert zf.read(f'{pdf_id}.pdf') == b'%PDF-1.7 hello'
+    run(main)
+
+
+def test_notebook_type(cloud):
+    nb_id = cloud.add_item('Notes', 'DocumentType',
+                           files={'{ID}.content': b'{}', '{ID}/p.rm': V6_PAGE})
+
+    async def main():
+        doc = await Item.get_by_id(nb_id)
+        assert await doc.type() == FileType.notes
+        assert await doc.size() == await doc.raw_size()
+    run(main)
+
+
+def test_metadata_blobs_are_cached(cloud, tmp_path):
+    for i in range(5):
+        cloud.add_pdf(f'Doc {i}')
+
+    run(Item.get_by_id, ROOT_ID)
+    first = len(cloud.requests)
+    api.set_client(None)
+    items.reset_tree()
+    cloud.install(tmp_path)  # New client, same disk cache
+    cloud.requests.clear()
+    run(Item.get_by_id, ROOT_ID)
+    # Only the root needs to be fetched; everything else is cached
+    gets = [url for method, url in cloud.requests if method == 'GET']
+    assert len(gets) == 1, gets
+    assert first > 5
+
+
+def test_refresh_picks_up_changes(cloud):
+    async def main():
+        root = await Item.get_by_id(ROOT_ID)
+        assert [c.name for c in root.children] == ['.trash']
+        cloud.add_pdf('New')
+        await invalidate_cache()
+        root = await Item.get_by_id(ROOT_ID)
+        assert sorted(c.name for c in root.children) == ['.trash', 'New']
+    run(main)
+
+
+# Writing ----------------------------------------------------------------------
+
+def test_upload_pdf(cloud, tmp_path):
+    folder_id = cloud.add_folder('Inbox')
+
+    async def main():
+        doc = Document.new('Uploaded', folder_id)
+        await doc.upload(io.BytesIO(b'%PDF-1.5 new file'), FileType.pdf)
+        return doc.id
+    doc_id = run(main)
+
+    found_id, metadata, contents = cloud.by_name('Uploaded')
+    assert found_id == doc_id
+    assert metadata['parent'] == folder_id
+    assert metadata['type'] == 'DocumentType'
+    assert contents[f'{doc_id}.pdf'] == b'%PDF-1.5 new file'
+    assert json.loads(contents[f'{doc_id}.content'])['fileType'] == 'pdf'
+
+    reload(cloud, tmp_path)
+
+    async def check():
+        doc = await Item.get_by_id(doc_id)
+        assert doc.name == 'Uploaded'
+        assert (await doc.contents()).read() == b'%PDF-1.5 new file'
+    run(check)
+
+
+def test_mkdir(cloud):
+    async def main():
+        folder = Folder.new('Projects', ROOT_ID)
+        await folder.upload()
+        root = await Item.get_by_id(ROOT_ID)
+        assert 'Projects' in [c.name for c in root.children]
+    run(main)
+    _, metadata, _ = cloud.by_name('Projects')
+    assert metadata['type'] == 'CollectionType'
+
+
+def test_rename_and_move(cloud):
+    folder_id = cloud.add_folder('Dest')
+    pdf_id = cloud.add_pdf('Before', extra={'{ID}/page.rm': V5_EMPTY_PAGE})
+
+    async def main():
+        doc = await Item.get_by_id(pdf_id)
+        doc.name = 'After'
+        doc.parent = folder_id
+        await doc.update_metadata()
+        folder = await Item.get_by_id(folder_id)
+        assert [c.name for c in folder.children] == ['After']
+    run(main)
+
+    _, metadata, contents = cloud.by_name('After')
+    assert metadata['parent'] == folder_id
+    # The other files are untouched
+    assert contents[f'{pdf_id}/page.rm'] == V5_EMPTY_PAGE
+    assert contents[f'{pdf_id}.pdf'] == b'%PDF-1.4 fake'
+
+
+def test_delete_moves_to_trash_then_removes(cloud):
+    pdf_id = cloud.add_pdf('Doomed')
+
+    async def main():
+        doc = await Item.get_by_id(pdf_id)
+        await doc.delete()
+        trash = await Item.get_by_id(TRASH_ID)
+        assert [c.name for c in trash.children] == ['Doomed']
+        assert cloud.by_name('Doomed')[1]['parent'] == TRASH_ID
+
+        doc = await Item.get_by_id(pdf_id)
+        await doc.delete()
+        trash = await Item.get_by_id(TRASH_ID)
+        assert trash.children == []
+        with pytest.raises(KeyError):
+            await Item.get_by_id(pdf_id)
+    run(main)
+    assert pdf_id not in cloud.tree()
+
+
+def test_conflicting_update_is_retried(cloud):
+    pdf_id = cloud.add_pdf('Mine')
+    # Another client adds a document just before we update the root
+    cloud.on_put_root = lambda: cloud.add_pdf('Theirs')
+
+    async def main():
+        doc = await Item.get_by_id(pdf_id)
+        doc.name = 'Renamed'
+        await doc.update_metadata()
+    run(main)
+
+    names = sorted(m['visibleName'] for m, _ in cloud.tree().values())
+    assert names == ['Renamed', 'Theirs']
+
+
+def test_failed_update_does_not_leave_stale_state(cloud, monkeypatch):
+    pdf_id = cloud.add_pdf('Stable')
+
+    async def main():
+        doc = await Item.get_by_id(pdf_id)
+        tree = await items.get_tree()
+
+        async def fail(*args):
+            raise api.ApiError('boom')
+        monkeypatch.setattr(tree.client, 'put_root', fail)
+        doc.name = 'Changed'
+        with pytest.raises(api.ApiError):
+            await doc.update_metadata()
+        monkeypatch.undo()
+        doc = await Item.get_by_id(pdf_id)
+        assert doc.name == 'Stable'
+    run(main)
+
+
+# Rendering ----------------------------------------------------------------------
+
+def test_annotated_unannotated_pdf_passthrough(cloud):
+    pdf_id = cloud.add_pdf('Plain', data=b'%PDF-1.4 plain')
+
+    async def main():
+        doc = await Item.get_by_id(pdf_id)
+        out = await doc.annotated()
+        assert out.read() == b'%PDF-1.4 plain'
+    run(main)
+
+
+def test_annotated_new_format_pdf_falls_back(cloud):
+    pdf_id = cloud.add_pdf('Marked', data=b'%PDF-1.4 base',
+                           extra={'{ID}/p1.rm': V6_PAGE})
+
+    async def main():
+        doc = await Item.get_by_id(pdf_id)
+        assert (await doc.annotated()).read() == b'%PDF-1.4 base'
+    run(main)
+
+
+def test_annotated_new_format_notebook_errors(cloud):
+    nb_id = cloud.add_item('Notes', 'DocumentType',
+                           files={'{ID}.content': b'{"cPages": {"pages": [{"id": "p1"}]}}',
+                                  '{ID}/p1.rm': V6_PAGE})
+
+    async def main():
+        doc = await Item.get_by_id(nb_id)
+        with pytest.raises(RenderError):
+            await doc.annotated()
+    run(main)
+
+
+def test_annotated_old_notebook_renders(cloud):
+    content = {'cPages': {'pages': [{'id': 'p1'}, {'id': 'gone', 'deleted': {'value': 1}}]},
+               'fileType': 'notebook'}
+    nb_id = cloud.add_item('Notes', 'DocumentType',
+                           files={'{ID}.content': json.dumps(content).encode(),
+                                  '{ID}/p1.rm': V5_EMPTY_PAGE})
+
+    async def main():
+        doc = await Item.get_by_id(nb_id)
+        out = await doc.annotated(progress_cb=lambda pct: None)
+        data = out.read()
+        assert data.startswith(b'%PDF')
+        assert await doc.annotated_size() == len(data)
+    run(main)
+
+
+# Authentication -----------------------------------------------------------------
+
+def test_register_device(tmp_path):
+    fake = FakeCloud()
+    client = fake.install(tmp_path, register=False)
+
+    async def main():
+        with pytest.raises(AuthError):
+            await client.register_device('badcode')
+        await client.register_device('goodcode')
+        assert client.config['devicetoken'].startswith('device-')
+        await Item.get_by_id(ROOT_ID)
+    run(main)
+    saved = json.loads((tmp_path / 'auth.json').read_text())
+    assert saved['devicetoken'].startswith('device-')
+    assert (tmp_path / 'auth.json').stat().st_mode & 0o077 == 0
+
+
+def test_expired_user_token_is_renewed(cloud):
+    async def main():
+        await Item.get_by_id(ROOT_ID)
+        cloud.user_tokens.clear()  # Server forgets our token
+        await invalidate_cache()
+        await Item.get_by_id(ROOT_ID)
+    run(main)
+    token_requests = [u for _, u in cloud.requests if 'user/new' in u]
+    assert len(token_requests) == 2
