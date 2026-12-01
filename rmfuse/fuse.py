@@ -785,7 +785,7 @@ def set_autostart(options):
     from . import service
     try:
         if options.autostart == 'on':
-            service.enable(options.mountpoint, options.mode)
+            service.enable(options.mountpoint)
             print(f'RMfuse will mount {options.mountpoint} when you log in.')
             print('To start it now:  systemctl --user start rmfuse')
         else:
@@ -852,7 +852,7 @@ async def run_pyfuse3(fs, options):
 
             def change_autostart(enable):
                 if enable:
-                    service.enable(options.mountpoint, options.mode)
+                    service.enable(options.mountpoint)
                 else:
                     service.disable()
 

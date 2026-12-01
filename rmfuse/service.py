@@ -29,9 +29,8 @@ def _rmfuse_command():
     return f'{sys.executable} -m rmfuse.fuse'
 
 
-def unit_text(mountpoint, mode=None):
+def unit_text(mountpoint):
     mountpoint = str(Path(mountpoint).expanduser().resolve())
-    mode_arg = f' -m {mode}' if mode else ''
     fusermount = shutil.which('fusermount3') or shutil.which('fusermount') or 'fusermount3'
     return f"""[Unit]
 Description=RMfuse: reMarkable Cloud as a folder
@@ -43,7 +42,7 @@ PartOf=graphical-session.target
 Type=simple
 ExecStartPre=-{fusermount} -uz "{mountpoint}"
 ExecStartPre=/usr/bin/mkdir -p "{mountpoint}"
-ExecStart={_rmfuse_command()} -v{mode_arg} "{mountpoint}"
+ExecStart={_rmfuse_command()} -v "{mountpoint}"
 ExecStopPost=-{fusermount} -uz "{mountpoint}"
 Restart=on-failure
 RestartSec=10
@@ -69,11 +68,11 @@ def is_enabled():
     return result.stdout.strip() == 'enabled'
 
 
-def enable(mountpoint, mode=None, start=False):
+def enable(mountpoint, start=False):
     """Install the unit and enable it.  With `start`, also start it now."""
     path = unit_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(unit_text(mountpoint, mode))
+    path.write_text(unit_text(mountpoint))
     _systemctl('daemon-reload')
     _systemctl('enable', *(['--now'] if start else []), UNIT_NAME)
 
