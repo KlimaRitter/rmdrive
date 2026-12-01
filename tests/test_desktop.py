@@ -117,8 +117,8 @@ def test_tray_and_notifications(session_bus, fresh_status):
             props = (await host.call('/StatusNotifierItem', 'org.freedesktop.DBus.Properties',
                                      'GetAll', 's', ('org.kde.StatusNotifierItem',)))[0]
             assert props['Id'][1] == 'rmfuse'
-            assert props['IconName'][1] == 'rmfuse-starting'
-            assert os.path.exists(os.path.join(props['IconThemePath'][1], 'rmfuse-ok.svg'))
+            assert props['IconName'][1] == 'rmfuse-starting-symbolic'
+            assert os.path.exists(os.path.join(props['IconThemePath'][1], 'rmfuse-ok-symbolic.svg'))
 
             xml = (await host.call('/StatusNotifierItem', 'org.freedesktop.DBus.Introspectable',
                                    'Introspect'))[0]
@@ -130,7 +130,7 @@ def test_tray_and_notifications(session_bus, fresh_status):
                 await trio.sleep(0.05)
                 props = (await host.call('/StatusNotifierItem', 'org.freedesktop.DBus.Properties',
                                          'GetAll', 's', ('org.kde.StatusNotifierItem',)))[0]
-                assert props['IconName'][1] == 'rmfuse-busy'
+                assert props['IconName'][1] == 'rmfuse-busy-symbolic'
                 assert props['ToolTip'][1][3] == 'Rendering Notes'
             _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu', 'GetLayout',
                                         'iias', (0, -1, []))

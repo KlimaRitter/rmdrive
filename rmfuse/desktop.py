@@ -39,8 +39,9 @@ NOTIFICATIONS = DBusAddress('/org/freedesktop/Notifications',
                             bus_name='org.freedesktop.Notifications',
                             interface='org.freedesktop.Notifications')
 
-ICONS = {STARTING: 'rmfuse-starting', OK: 'rmfuse-ok', BUSY: 'rmfuse-busy',
-         ERROR: 'rmfuse-error'}
+# Symbolic icons: drawn in one colour, which the panel replaces with its own
+ICONS = {STARTING: 'rmfuse-starting-symbolic', OK: 'rmfuse-ok-symbolic',
+         BUSY: 'rmfuse-busy-symbolic', ERROR: 'rmfuse-error-symbolic'}
 MODES = [('annot', 'With annotations'), ('orig', 'Original files'),
          ('raw', 'Raw (zip)'), ('meta', 'Metadata')]
 
@@ -227,7 +228,7 @@ class Desktop:
 
     def _item_props(self):
         state, text = status.summary
-        icon = ICONS.get(state, 'rmfuse-ok')
+        icon = ICONS.get(state, ICONS[OK])
         return {
             'Category': ('s', 'ApplicationStatus'),
             'Id': ('s', 'rmfuse'),
