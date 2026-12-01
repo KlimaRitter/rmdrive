@@ -62,3 +62,24 @@ class Config(dict):
     def __delitem__(self, key):
         super().__delitem__(key)
         self._save()
+
+
+def forget_login():
+    """Delete the saved login (and any old rmcl login we would pick up again).
+    Returns the files changed."""
+    changed = []
+    path = config_file()
+    if path.exists():
+        path.unlink()
+        changed.append(path)
+    if LEGACY_CONFIG_FILE.exists():
+        try:
+            legacy = json.loads(LEGACY_CONFIG_FILE.read_text())
+        except (OSError, ValueError):
+            legacy = None
+        if isinstance(legacy, dict) and any(k in legacy for k in ('devicetoken', 'usertoken')):
+            for key in ('devicetoken', 'usertoken', 'usertoken-timestamp'):
+                legacy.pop(key, None)
+            LEGACY_CONFIG_FILE.write_text(json.dumps(legacy, indent=2))
+            changed.append(LEGACY_CONFIG_FILE)
+    return changed

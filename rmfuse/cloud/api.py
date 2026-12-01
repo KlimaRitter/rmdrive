@@ -346,6 +346,22 @@ def ask_graphically(text):
     return result.stdout.strip() or None
 
 
+def ask_question(text):
+    """Ask a yes/no question in a small window.  True if confirmed; also True
+    when there is no way to ask, since the user already chose the action."""
+    if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
+        return True
+    if shutil.which('kdialog') and (os.environ.get('KDE_FULL_SESSION')
+                                    or not shutil.which('zenity')):
+        cmd = ['kdialog', '--title', 'RMfuse', '--warningyesno', text]
+    elif shutil.which('zenity'):
+        cmd = ['zenity', '--question', '--title=RMfuse', f'--text={text}', '--width=420',
+               '--ok-label=Log out', '--cancel-label=Cancel']
+    else:
+        return True
+    return subprocess.run(cmd, capture_output=True).returncode == 0
+
+
 _client = None
 
 

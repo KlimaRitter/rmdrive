@@ -63,7 +63,7 @@ Schroll's work.
 
 | Your handwriting, drawn into the PDF | The tray menu |
 |---|---|
-| <img src="docs/screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note, a highlighter mark and a highlighted text selection" width="420"> | <img src="docs/screenshots/tray-menu.png" alt="The RMfuse tray menu, showing Connected, Open reMarkable folder, a Show files submenu with four modes, Refresh from cloud, Start at login and Unmount and quit" width="300"> |
+| <img src="docs/screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note, a highlighter mark and a highlighted text selection" width="420"> | <img src="docs/screenshots/tray-menu.png" alt="The RMfuse tray menu, showing Connected, Open reMarkable folder, a Show files submenu with four modes, Refresh from cloud, Start at login, Log out and Unmount and quit" width="300"> |
 
 The screenshots use made-up sample documents. The annotated page and the
 terminal show real output from RMfuse. The tray menu is an illustration: it
@@ -152,11 +152,26 @@ in and restarts RMfuse if it crashes. `rmfuse --autostart off` undoes it, and
 `journalctl --user -u rmfuse` shows its log. The **Start at login** switch in
 the tray menu does the same.
 
+### Logging out
+
+```
+rmfuse --logout
+```
+
+This unmounts the folder, turns off start at login, and deletes the saved
+login and the cached file list (which contains your document names) from this
+computer. **Log out…** in the tray menu does the same, after asking for
+confirmation. Using RMfuse again then needs a new one-time code.
+
+The reMarkable Cloud gives apps no way to log themselves out, so the computer
+stays listed among your devices on [my.remarkable.com](https://my.remarkable.com)
+until you remove it there.
+
 ### Tray icon and notifications
 
 In a desktop session, RMfuse shows an icon in the system tray. It shows
 whether RMfuse is connected, busy or having trouble, and its menu can open
-the folder, switch modes, refresh, start at login, and unmount. RMfuse also
+the folder, switch modes, refresh, start at login, unmount, and log out. RMfuse also
 shows notifications when uploads finish or fail, or when the cloud can't be
 reached.
 

@@ -783,6 +783,9 @@ def parse_args():
                         help="Start (or stop starting) RMfuse at login, then exit")
     parser.add_argument('--menu-entry', choices=['on', 'off'],
                         help="Add (or remove) RMfuse in the desktop's app menu, then exit")
+    parser.add_argument('--logout', action='store_true',
+                        help="Unmount, stop starting at login, and forget the login and "
+                        "cached file list on this computer, then exit")
     parser.add_argument('--launch', action='store_true',
                         help="Open the folder, mounting it first if needed (used by the "
                         "app menu entry)")
@@ -840,6 +843,28 @@ def set_menu_entry(options):
     return 0
 
 
+def logout(options):
+    from . import service
+    from .cloud.logout import REMINDER, logout as forget
+    mountpoint = options.mountpoint
+    try:
+        service.disable(stop=True)
+    except (OSError, RuntimeError) as error:
+        print(f'Could not stop the RMfuse service: {error}', file=sys.stderr)
+    if os.path.ismount(mountpoint):
+        result = subprocess.run(['fusermount3', '-u', mountpoint], capture_output=True, text=True)
+        if result.returncode != 0:
+            print(f'Could not unmount {mountpoint}: {result.stderr.strip()}\n'
+                  'Close any programs using it (or quit RMfuse from its tray menu) and '
+                  'try again.', file=sys.stderr)
+            return 1
+    for path in forget():
+        print(f'Cleared {path}')
+    print('Logged out.  RMfuse will ask for a new one-time code next time.')
+    print(REMINDER)
+    return 0
+
+
 def launch(options):
     """Open the folder, mounting it first if needed.  Returns an exit code,
     or None to go on and mount it in this process."""
@@ -877,11 +902,30 @@ async def run_pyfuse3(fs, options):
                 else:
                     service.disable()
 
+            async def do_logout():
+                from .cloud.api import ask_question
+                from .cloud.logout import REMINDER, logout as forget
+                confirmed = await trio.to_thread.run_sync(
+                    ask_question, 'Log out of the reMarkable Cloud?\n\n'
+                    'This unmounts the folder, stops RMfuse starting at login, and '
+                    'forgets the login on this computer.  You will need a new one-time '
+                    'code to use RMfuse again.')
+                if not confirmed:
+                    return
+                try:
+                    await trio.to_thread.run_sync(service.disable)
+                except (OSError, RuntimeError) as error:
+                    log.warning(f'Could not turn off autostart: {error}')
+                forget()
+                status.notify('Logged out of the reMarkable Cloud', REMINDER)
+                await trio.sleep(0.5)  # Let the notification go out
+                fuse.terminate()
+
             actions = Actions(open_folder=lambda: open_folder(options.mountpoint),
                               set_mode=set_mode,
                               get_mode=lambda: str(fs.mode), refresh=fs.refresh,
                               quit=fuse.terminate, get_autostart=service.is_enabled,
-                              set_autostart=change_autostart)
+                              set_autostart=change_autostart, logout=do_logout)
             desktop = Desktop(actions, tray=options.tray,
                               notifications=options.notifications)
 
@@ -903,6 +947,8 @@ def main():
         return set_autostart(options)
     if options.menu_entry:
         return set_menu_entry(options)
+    if options.logout:
+        return logout(options)
     if options.launch:
         code = launch(options)
         if code is not None:

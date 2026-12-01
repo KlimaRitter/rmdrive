@@ -95,7 +95,7 @@ class Actions:
     """What the tray menu can do; supplied by the filesystem."""
 
     def __init__(self, open_folder, set_mode, get_mode, refresh, quit,
-                 get_autostart=None, set_autostart=None):
+                 get_autostart=None, set_autostart=None, logout=None):
         self.open_folder = open_folder
         self.set_mode = set_mode
         self.get_mode = get_mode
@@ -103,6 +103,7 @@ class Actions:
         self.quit = quit
         self.get_autostart = get_autostart
         self.set_autostart = set_autostart
+        self.logout = logout
 
 
 class Desktop:
@@ -125,6 +126,7 @@ class Desktop:
             async with open_dbus_router(bus='SESSION') as router:
                 self.router = router
                 async with trio.open_nursery() as nursery:
+                    self._nursery = nursery
                     if self.notifications:
                         status.notifiers.append(self._queue_notification)
                         nursery.start_soon(self._send_notifications)
@@ -246,7 +248,8 @@ class Desktop:
         state, text = status.summary
         mode = self.actions.get_mode()
         items = {
-            0: ({'children-display': ('s', 'submenu')}, [1, 2, 3, 4, 5, 6, 7, 8, 9]),
+            0: ({'children-display': ('s', 'submenu')},
+                [1, 2, 3, 4, 5, 6, 7, 8] + ([10] if self.actions.logout else []) + [9]),
             1: ({'label': ('s', text), 'enabled': ('b', False)}, []),
             2: ({'type': ('s', 'separator')}, []),
             3: ({'label': ('s', 'Open reMarkable folder')}, []),
@@ -259,6 +262,7 @@ class Desktop:
                  'enabled': ('b', self.actions.set_autostart is not None)}, []),
             8: ({'type': ('s', 'separator')}, []),
             9: ({'label': ('s', 'Unmount and quit')}, []),
+            10: ({'label': ('s', 'Log out…')}, []),
         }
         for i, (name, label) in enumerate(MODES):
             items[40 + i] = ({'label': ('s', label), 'toggle-type': ('s', 'radio'),
@@ -298,6 +302,10 @@ class Desktop:
                 status.notify('RMfuse', f'Could not change autostart: {error}', urgent=True)
         elif item_id == 9:
             actions.quit()
+            return
+        elif item_id == 10 and actions.logout:
+            # This asks for confirmation; don't hold up the menu meanwhile
+            self._nursery.start_soon(actions.logout)
             return
         self._on_status()
 

@@ -87,3 +87,13 @@ def set_property(key, property_, value):
         conn.commit()
     except sqlite3.Error as error:
         log.warning(f'Cache write failed: {error}')
+
+
+def clear():
+    """Delete the cache, which holds document names and other metadata."""
+    reset()
+    path = cache_file()
+    if path != ':memory:' and os.path.exists(path):
+        os.remove(path)
+        return path
+    return None

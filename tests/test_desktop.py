@@ -80,11 +80,14 @@ def make_actions(log):
     async def refresh():
         log.append('refresh')
 
+    async def logout():
+        log.append('logout')
+
     return Actions(open_folder=lambda: log.append('open'),
                    set_mode=lambda m: (mode.__setitem__(0, m), log.append(f'mode {m}')),
                    get_mode=lambda: mode[0], refresh=refresh,
                    quit=lambda: log.append('quit'),
-                   get_autostart=lambda: False, set_autostart=None)
+                   get_autostart=lambda: False, set_autostart=None, logout=logout)
 
 
 def find(layout, label):
@@ -146,6 +149,10 @@ def test_tray_and_notifications(session_bus, fresh_status):
                                         'iias', (0, -1, []))
             assert find(layout, 'Original files')[1]['toggle-state'][1] == 1
             assert log == ['mode orig', 'refresh', 'open']
+            await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
+                            (find(layout, 'Log out…')[0], 'clicked', ('s', ''), 0))
+            await trio.sleep(0.05)
+            assert log[-1] == 'logout'
 
             # Errors are shown and notified
             fresh_status.error('Cannot reach the reMarkable Cloud')

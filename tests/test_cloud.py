@@ -418,3 +418,23 @@ def test_import_raw_rejects_non_documents(cloud, contents):
             await Document.new('Bad', ROOT_ID).import_raw(contents)
     run(main)
     assert cloud.tree() == {}
+
+
+def test_logout_forgets_login_and_cache(tmp_path, monkeypatch):
+    import rmfuse.cloud.config as config_mod
+    from rmfuse.cloud.logout import logout
+    auth = tmp_path / 'auth.json'
+    legacy = tmp_path / 'rmcl.json'
+    monkeypatch.setenv('RMFUSE_AUTH_FILE', str(auth))
+    monkeypatch.setattr(config_mod, 'LEGACY_CONFIG_FILE', legacy)
+    auth.write_text('{"devicetoken": "secret", "usertoken": "x"}')
+    legacy.write_text('{"devicetoken": "old secret", "other": 1}')
+    cache.set_blob('abc', b'document names')
+
+    removed = logout()
+
+    assert not auth.exists()
+    assert json.loads(legacy.read_text()) == {'other': 1}
+    assert not (tmp_path / 'cache.db').exists()
+    assert auth in removed
+    assert cache.get_blob('abc') is None  # And the cache still works afterwards
