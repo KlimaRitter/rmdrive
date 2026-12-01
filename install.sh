@@ -92,13 +92,16 @@ build_with_system_python() {
 
 find_uv() {
     if command -v uv >/dev/null; then command -v uv; return; fi
-    if [ -x "$HOME/.local/bin/uv" ]; then echo "$HOME/.local/bin/uv"; return; fi
-    if command -v pacman >/dev/null; then
-        $SUDO pacman -S --needed --noconfirm uv >&2 && command -v uv && return
+    if command -v pacman >/dev/null &&
+        $SUDO pacman -S --needed --noconfirm uv >&2; then
+        command -v uv; return
     fi
-    echo "Installing uv from astral.sh" >&2
-    curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh >&2
-    echo "$HOME/.local/bin/uv"
+    # Otherwise, get uv from PyPI into an environment of its own
+    echo "Installing uv" >&2
+    rm -rf "$DIR/uv-env"
+    "$PYTHON" -m venv "$DIR/uv-env" >&2 &&
+        "$DIR/uv-env/bin/pip" install --quiet uv >&2 &&
+        echo "$DIR/uv-env/bin/uv"
 }
 
 build_with_uv() {
