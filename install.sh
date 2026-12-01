@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install (or update) RMfuse from source.
 #
-#   curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmfuse/claude/beautiful-bell-ifs65q/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmfuse/master/install.sh | bash
 #
 # Supports Arch, Debian/Ubuntu and Fedora (and their derivatives).  It:
 #   1. installs FUSE 3, a C toolchain, git and Python with your package manager
@@ -22,7 +22,7 @@
 set -euo pipefail
 
 REPO="${RMFUSE_REPO:-https://github.com/KlimaRitter/rmfuse.git}"
-BRANCH="${RMFUSE_BRANCH:-claude/beautiful-bell-ifs65q}"
+BRANCH="${RMFUSE_BRANCH:-master}"
 DIR="${RMFUSE_DIR:-$HOME/.local/share/rmfuse}"
 BIN="${RMFUSE_BIN:-$HOME/.local/bin}"
 # The annotation renderer needs reportlab 3.x, which only has ready-made
