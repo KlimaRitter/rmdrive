@@ -24,6 +24,7 @@ from .fakecloud import FakeCloud  # noqa: E402
 @pytest.fixture
 def mounted(tmp_path, monkeypatch):
     monkeypatch.setenv('RMFUSE_CACHE_FILE', str(tmp_path / 'cache.db'))
+    monkeypatch.setenv('RMFUSE_RENDER_CACHE', str(tmp_path / 'rendered'))
     cache.reset()
     cloud = FakeCloud()
     cloud.install(tmp_path)

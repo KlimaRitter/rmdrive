@@ -43,9 +43,15 @@ def get_literal(type_):
 DEFAULTS = {
     'mount': {
         'mountpoint': '',
-        'mode': FSMode.annot
+        'mode': FSMode.annot,
+        # How often to check the cloud for changes
+        'refresh_seconds': 60,
     },
-    'render': _get_render_defaults()
+    'render': _get_render_defaults(),
+    'cache': {
+        # Space for prepared documents kept on disk; 0 turns this off
+        'documents_mb': 1024,
+    },
 }
 
 LOOKUP_FUNCS = {
