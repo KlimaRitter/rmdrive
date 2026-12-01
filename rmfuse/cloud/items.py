@@ -518,8 +518,10 @@ class Document(Item):
             # Written by reMarkable software 3.0 or later
             progress = render_kw['progress_cb']
 
+            alpha = render_kw.get('template_alpha', 0.3)
+
             def render_func():
-                return v6.render(self.id, contents, progress)
+                return v6.render(self.id, contents, progress, alpha)
 
             try:
                 output = await trio.to_thread.run_sync(render_func)
@@ -546,7 +548,8 @@ class Document(Item):
             progress = render_kw['progress_cb']
             try:
                 output = await trio.to_thread.run_sync(
-                    lambda: v6.render(self.id, contents, progress))
+                    lambda: v6.render(self.id, contents, progress,
+                                      render_kw.get('template_alpha', 0.3)))
             except Exception as error2:
                 raise RenderError(f'Failed to render {self}: {error2}') from error2
         if not isinstance(output, io.BytesIO):

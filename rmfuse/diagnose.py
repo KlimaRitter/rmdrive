@@ -37,7 +37,7 @@ def main(path):
     pages = render.page_order(content, base is not None)
     extra = {}
     if isinstance(content.get('cPages'), dict):
-        extra = {p['id']: {k: v for k, v in p.items() if k not in ('id', 'idx', 'template')}
+        extra = {p['id']: {k: v for k, v in p.items() if k not in ('id', 'idx')}
                  for p in content['cPages'].get('pages', [])}
     print(f'\n{len(pages)} pages')
     for n, (page_id, index) in enumerate(pages, 1):

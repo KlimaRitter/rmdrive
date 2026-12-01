@@ -11,7 +11,8 @@ The pen models are adapted from rmc (https://github.com/ricklupton/rmc,
 MIT license), which took them from maxio.
 
 Known approximations:
-  - Page templates (lines, grids, ...) are not drawn.
+  - Page templates are drawn as simple patterns unless the tablet's own
+    template files are available (see templates.py).
 """
 
 import io
@@ -63,6 +64,10 @@ PALETTE = {
     12: (183, 130, 205),   # magenta
     13: (247, 232, 81),    # yellow 2
 }
+
+
+# Highlighters are multiplied with the page, so they can be fairly strong
+HIGHLIGHT_ALPHA = 0.75
 
 
 class RenderError(Exception):
@@ -307,10 +312,10 @@ def stroke_segments(stroke: Stroke):
                                           - 0.5 * _tilt(p.direction) - (p.speed / 4) / 50)
     elif tool in HIGHLIGHTER:
         width_fn = lambda p, last: max(p.width / 4, 15)  # noqa: E731
-        alpha = 0.35
+        alpha = HIGHLIGHT_ALPHA
     elif tool in SHADER:
         width_fn = lambda p, last: max(p.width / 4, 12)  # noqa: E731
-        alpha = 0.15
+        alpha = 0.35
     else:  # Calligraphy and anything new
         seg_len = 2 if tool in CALLIGRAPHY else 1000
         width_fn = lambda p, last: p.width / 4 if p.width else base * 2  # noqa: E731
@@ -332,26 +337,9 @@ def stroke_segments(stroke: Stroke):
 
 # Drawing ------------------------------------------------------------------------
 
-def _draw_page(c, content: PageContent, page_w, page_h, scale):
-    """Draw `content` on a reportlab canvas page of page_w x page_h points,
-    where `scale` is points per screen pixel."""
-    c.saveState()
-    c.translate(page_w / 2, page_h)
-    c.scale(scale, -scale)
-    c.setLineCap(1)
-    c.setLineJoin(1)
-
-    for h in content.highlights:
-        rgb = tuple(h.rgba[:3]) if h.rgba else PALETTE.get(h.color, PALETTE[9])
-        c.setFillColorRGB(*(v / 255 for v in rgb))
-        c.setFillAlpha(0.35)
-        for x, y, w, hh in h.rects:
-            c.rect(x, y, w, hh, stroke=0, fill=1)
-    c.setFillAlpha(1)
-
-    for stroke in content.strokes:
-        square = stroke.tool in HIGHLIGHTER
-        c.setLineCap(2 if square else 1)
+def _draw_strokes(c, strokes):
+    for stroke in strokes:
+        c.setLineCap(2 if stroke.tool in HIGHLIGHTER else 1)
         for points, width, rgb, alpha in stroke_segments(stroke):
             c.setStrokeColorRGB(*(v / 255 for v in rgb))
             c.setStrokeAlpha(alpha)
@@ -363,7 +351,40 @@ def _draw_page(c, content: PageContent, page_w, page_h, scale):
             for p in points[1:]:
                 path.lineTo(p.x, p.y)
             c.drawPath(path, stroke=1, fill=0)
+
+
+def _draw_page(c, content: PageContent, page_w, page_h, scale, template=None,
+               template_alpha=0.3):
+    """Draw `content` on a reportlab canvas page of page_w x page_h points,
+    where `scale` is points per screen pixel, over page template `template`."""
+    c.saveState()
+    c.translate(page_w / 2, page_h)
+    c.scale(scale, -scale)
+    if template:
+        from . import templates
+        templates.draw(c, template, page_w / scale, page_h / scale, template_alpha)
+    c.setLineCap(1)
+    c.setLineJoin(1)
+
+    # Highlighters and shaders sit under the ink, as on the tablet: draw them
+    # first, and multiply them with the page so they tint the paper but
+    # leave ink and text as dark as they are.
+    markers = [s for s in content.strokes if s.tool in HIGHLIGHTER + SHADER]
+    pens = [s for s in content.strokes if s.tool not in HIGHLIGHTER + SHADER]
+
+    c.setBlendMode('Multiply')
+    for h in content.highlights:
+        rgb = tuple(h.rgba[:3]) if h.rgba else PALETTE.get(h.color, PALETTE[9])
+        c.setFillColorRGB(*(v / 255 for v in rgb))
+        c.setFillAlpha(HIGHLIGHT_ALPHA)
+        for x, y, w, hh in h.rects:
+            c.rect(x, y, w, hh, stroke=0, fill=1)
+    c.setFillAlpha(1)
+    _draw_strokes(c, markers)
+    c.setBlendMode('Normal')
+    _draw_strokes(c, pens)
     c.setStrokeAlpha(1)
+
 
     c.setFillColorRGB(0, 0, 0)
     for line in content.text:
@@ -403,9 +424,12 @@ def needs_new_renderer(doc_id: str, files: Dict[str, bytes]) -> bool:
                for name, data in files.items())
 
 
-def render(doc_id: str, files: Dict[str, bytes], progress_cb=None) -> io.BytesIO:
-    """Render a document, given its files, as a PDF."""
+def render(doc_id: str, files: Dict[str, bytes], progress_cb=None,
+           template_alpha=0.3) -> io.BytesIO:
+    """Render a document, given its files, as a PDF.  `template_alpha` is how
+    strongly page templates show (0 hides them)."""
     from pdfrw import PageMerge, PdfReader, PdfWriter
+    from . import templates
 
     try:
         content = json.loads(files.get(f'{doc_id}.content') or b'{}')
@@ -420,6 +444,7 @@ def render(doc_id: str, files: Dict[str, bytes], progress_cb=None) -> io.BytesIO
             raise RenderError(f'Could not read the PDF: {error}')
 
     pages = page_order(content, base is not None)
+    page_templates = templates.page_templates(doc_id, files)
     if not pages and base is not None:
         pages = [(None, i) for i in range(len(base.pages))]
     if not pages:  # An empty notebook: one blank page
@@ -461,8 +486,10 @@ def render(doc_id: str, files: Dict[str, bytes], progress_cb=None) -> io.BytesIO
             page_w, page_h = width_px * scale, height_px * scale
 
         c.setPageSize((page_w, page_h))
-        if page_content is not None:
-            _draw_page(c, page_content, page_w, page_h, scale)
+        template = page_templates.get(page_id) if index is None else None
+        if page_content is not None or template:
+            _draw_page(c, page_content or PageContent([], [], []), page_w, page_h, scale,
+                       template, template_alpha)
         c.showPage()
         plan.append((index, n_overlay))
         n_overlay += 1
