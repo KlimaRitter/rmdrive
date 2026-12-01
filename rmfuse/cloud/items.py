@@ -242,7 +242,10 @@ class Item:
             return Document(tree, id_, hash_, files, metadata)
         if type_ == FOLDER:
             return Folder(tree, id_, hash_, files, metadata)
-        log.error(f'Unknown item type {type_!r} for {id_}')
+        if type_ == 'TemplateType':
+            log.debug(f'Skipping custom template {id_}')
+        else:
+            log.warning(f'Skipping {id_} of unknown type {type_!r}')
         return None
 
     @classmethod
