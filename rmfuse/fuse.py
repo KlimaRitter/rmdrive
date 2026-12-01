@@ -16,6 +16,7 @@ import stat
 import uuid
 import subprocess
 import sys
+import time
 from urllib.parse import urlparse
 
 import bidict
@@ -759,6 +760,11 @@ def parse_args():
                         help="Don't show desktop notifications")
     parser.add_argument('--autostart', choices=['on', 'off'],
                         help="Start (or stop starting) RMfuse at login, then exit")
+    parser.add_argument('--menu-entry', choices=['on', 'off'],
+                        help="Add (or remove) RMfuse in the desktop's app menu, then exit")
+    parser.add_argument('--launch', action='store_true',
+                        help="Open the folder, mounting it first if needed (used by the "
+                        "app menu entry)")
     parser.add_argument('--version', action='version', version=VERSION)
     options = parser.parse_args()
     options.mountpoint = os.path.expanduser(options.mountpoint)
@@ -791,6 +797,47 @@ def set_autostart(options):
     return 0
 
 
+def open_folder(path):
+    try:
+        subprocess.Popen(['xdg-open', path], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError as error:
+        status.notify('RMfuse', f'Could not open the folder: {error}')
+
+
+def set_menu_entry(options):
+    from . import service
+    try:
+        if options.menu_entry == 'on':
+            print(f'Added to the app menu: {service.install_menu_entry()}')
+        else:
+            service.remove_menu_entry()
+            print('Removed from the app menu.')
+    except OSError as error:
+        print(f'Could not change the app menu entry: {error}', file=sys.stderr)
+        return 1
+    return 0
+
+
+def launch(options):
+    """Open the folder, mounting it first if needed.  Returns an exit code,
+    or None to go on and mount it in this process."""
+    from . import service
+    mountpoint = options.mountpoint
+    if os.path.ismount(mountpoint):
+        open_folder(mountpoint)
+        return 0
+    if service.is_enabled():
+        subprocess.run(['systemctl', '--user', 'start', service.UNIT_NAME])
+        for _ in range(60):
+            if os.path.ismount(mountpoint):
+                open_folder(mountpoint)
+                return 0
+            time.sleep(0.5)
+        return 1
+    return None
+
+
 async def run_pyfuse3(fs, options):
     from . import service
     desktop = None
@@ -800,14 +847,6 @@ async def run_pyfuse3(fs, options):
         except ImportError as error:
             log.info(f'No desktop integration: {error}')
         else:
-            def open_folder():
-                try:
-                    subprocess.Popen(['xdg-open', options.mountpoint],
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                     start_new_session=True)
-                except OSError as error:
-                    status.notify('RMfuse', f'Could not open the folder: {error}')
-
             def set_mode(name):
                 fs.mode = FSMode[name]
 
@@ -817,7 +856,8 @@ async def run_pyfuse3(fs, options):
                 else:
                     service.disable()
 
-            actions = Actions(open_folder=open_folder, set_mode=set_mode,
+            actions = Actions(open_folder=lambda: open_folder(options.mountpoint),
+                              set_mode=set_mode,
                               get_mode=lambda: str(fs.mode), refresh=fs.refresh,
                               quit=fuse.terminate, get_autostart=service.is_enabled,
                               set_autostart=change_autostart)
@@ -827,7 +867,11 @@ async def run_pyfuse3(fs, options):
     async with trio.open_nursery() as nursery:
         if desktop:
             await nursery.start(desktop.run)
-        nursery.start_soon(fs.refresh)  # Load the file list straight away
+        async def load_then_open():
+            await fs.refresh()  # Load the file list straight away
+            if options.launch:
+                open_folder(options.mountpoint)
+        nursery.start_soon(load_then_open)
         await fuse.main()
         nursery.cancel_scope.cancel()
 
@@ -836,6 +880,12 @@ def main():
     options = parse_args()
     if options.autostart:
         return set_autostart(options)
+    if options.menu_entry:
+        return set_menu_entry(options)
+    if options.launch:
+        code = launch(options)
+        if code is not None:
+            return code
     fs = RmApiFS(options.mode)
     fuse_options = set(fuse.default_options)
     fuse_options.add('fsname=rmfuse')

@@ -366,3 +366,14 @@ def test_checkhash(cloud, capsys):
     cloud.add_pdf('Doc')
     run(checkhash.main)
     assert 'RESULT: entries-hash everywhere' in capsys.readouterr().out
+
+
+def test_menu_entry(tmp_path, monkeypatch):
+    from rmfuse import service
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path))
+    entry = service.install_menu_entry()
+    text = entry.read_text()
+    assert 'Name=reMarkable Cloud' in text and '--launch' in text and 'Icon=rmfuse' in text
+    assert service.icon_path().read_text().startswith('<svg')
+    service.remove_menu_entry()
+    assert not entry.exists() and not service.icon_path().exists()

@@ -40,10 +40,15 @@ if [ "${1:-}" = "--uninstall" ]; then
     if mountpoint -q "$HOME/remarkable" 2>/dev/null; then
         fail "$HOME/remarkable is still mounted; run: fusermount3 -u ~/remarkable"
     fi
-    if [ -x "$BIN/rmfuse" ]; then "$BIN/rmfuse" --autostart off >/dev/null 2>&1 || true; fi
+    if [ -x "$BIN/rmfuse" ]; then
+        "$BIN/rmfuse" --autostart off >/dev/null 2>&1 || true
+        "$BIN/rmfuse" --menu-entry off >/dev/null 2>&1 || true
+    fi
+    data="${XDG_DATA_HOME:-$HOME/.local/share}"
+    rm -f "$data/applications/rmfuse.desktop" "$data/icons/hicolor/scalable/apps/rmfuse.svg"
     rm -f "$BIN/rmfuse"
     rm -rf "$DIR"
-    echo "Removed $DIR and $BIN/rmfuse."
+    echo "Removed $DIR, $BIN/rmfuse and the app menu entry."
     echo "Your login tokens are still in ~/.config/rmfuse; delete that folder to remove them."
     exit 0
 fi
@@ -131,8 +136,10 @@ fi
 mkdir -p "$BIN"
 ln -sf "$DIR/venv/bin/rmfuse" "$BIN/rmfuse"
 version="$("$BIN/rmfuse" --version)" || fail "rmfuse was installed but does not run"
+"$BIN/rmfuse" --menu-entry on >/dev/null || echo "Note: could not add RMfuse to the app menu."
 
 printf '\n%sRMfuse %s is installed.%s\n' "$green" "$version" "$reset"
+echo "You'll find it as \"reMarkable Cloud\" in your app menu."
 case ":$PATH:" in
     *":$BIN:"*) cmd=rmfuse ;;
     *) cmd="$BIN/rmfuse"

@@ -88,3 +88,62 @@ def running_under_systemd():
     """True if this process is the rmfuse service itself."""
     return os.environ.get('INVOCATION_ID') is not None and \
         'rmfuse.service' in Path(f'/proc/{os.getpid()}/cgroup').read_text(errors='ignore')
+
+
+# App menu entry ---------------------------------------------------------------
+
+DESKTOP_FILE = 'rmfuse.desktop'
+ICON_SOURCE = Path(__file__).parent / 'icons' / 'rmfuse.svg'
+
+
+def _data_home():
+    return Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share')
+
+
+def desktop_entry_path():
+    return _data_home() / 'applications' / DESKTOP_FILE
+
+
+def icon_path():
+    return _data_home() / 'icons' / 'hicolor' / 'scalable' / 'apps' / 'rmfuse.svg'
+
+
+def desktop_entry_text():
+    return f"""[Desktop Entry]
+Type=Application
+Name=reMarkable Cloud
+GenericName=reMarkable files
+Comment=Open the files in your reMarkable Cloud as a folder
+Exec={_rmfuse_command()} --launch
+Icon=rmfuse
+Terminal=false
+Categories=Utility;FileTools;
+Keywords=remarkable;tablet;pdf;cloud;rmfuse;
+StartupNotify=false
+"""
+
+
+def _refresh_menus():
+    for cmd in (['update-desktop-database', str(desktop_entry_path().parent)],
+                ['gtk-update-icon-cache', '-f', '-t', str(_data_home() / 'icons' / 'hicolor')]):
+        if shutil.which(cmd[0]):
+            subprocess.run(cmd, capture_output=True)
+
+
+def install_menu_entry():
+    entry, icon = desktop_entry_path(), icon_path()
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    icon.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ICON_SOURCE, icon)
+    entry.write_text(desktop_entry_text())
+    _refresh_menus()
+    return entry
+
+
+def remove_menu_entry():
+    for path in (desktop_entry_path(), icon_path()):
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+    _refresh_menus()
