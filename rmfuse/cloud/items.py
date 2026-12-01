@@ -3,6 +3,7 @@
 
 """Documents and folders in the reMarkable Cloud."""
 
+import datetime
 import io
 import json
 import logging
@@ -25,6 +26,7 @@ DOCUMENT = 'DocumentType'
 FOLDER = 'CollectionType'
 MAX_COMMIT_ATTEMPTS = 5
 RM_HEADER = b'reMarkable .lines file, version='
+REFRESH_RETRY_DELAY = datetime.timedelta(seconds=15)
 
 
 class Tree:
@@ -40,6 +42,8 @@ class Tree:
         self.generation = None
         self.schema = 3
         self.refresh_deadline = None
+        self.failed_until = None
+        self.last_error = None
         self.refresh_lock = trio.Lock()
         self.commit_lock = trio.Lock()
 
@@ -48,7 +52,21 @@ class Tree:
     async def get_by_id(self, id_):
         async with self.refresh_lock:
             if not self.refresh_deadline or now() > self.refresh_deadline:
-                await self._refresh()
+                if self.failed_until and now() < self.failed_until:
+                    # A refresh just failed; don't hammer the cloud.  Use what
+                    # we have, if anything.
+                    if self.root_hash is None:
+                        raise self.last_error
+                else:
+                    try:
+                        await self._refresh()
+                        self.failed_until = None
+                    except ApiError as error:
+                        self.last_error = error
+                        self.failed_until = now() + REFRESH_RETRY_DELAY
+                        if self.root_hash is None:
+                            raise
+                        log.warning(f'Could not refresh file list; using old one: {error}')
         return self.by_id[id_]
 
     async def refresh(self):
@@ -61,7 +79,7 @@ class Tree:
         if hash_ != self.root_hash:
             log.info('Loading file list from the cloud')
             if hash_:
-                file_schema, entries = parse_index(await self.client.get_blob(hash_, True))
+                file_schema, entries = parse_index(await self.client.get_blob(hash_, 'roothash', True))
             else:  # A brand-new, empty account
                 file_schema, entries = (schema or 3), []
             self.schema = schema or file_schema
@@ -113,13 +131,14 @@ class Tree:
         self.entries = new_entries
 
     async def _load_item(self, entry):
-        _, files = parse_index(await self.client.get_blob(entry.hash, True))
+        _, files = parse_index(await self.client.get_blob(
+            entry.hash, f'{entry.id}.docSchema', True))
         meta_name = f'{entry.id}.metadata'
         meta_entry = next((f for f in files if f.id == meta_name), None)
         if meta_entry is None:
             log.warning(f'Item {entry.id} has no metadata; skipping')
             return None
-        metadata = json.loads(await self.client.get_blob(meta_entry.hash, True))
+        metadata = json.loads(await self.client.get_blob(meta_entry.hash, meta_name, True))
         if metadata.get('deleted'):
             return None
         return Item.from_cloud(self, entry.id, entry.hash, files, metadata)
@@ -176,7 +195,7 @@ class Tree:
                         entries.pop(id_, None)
                     else:
                         entries[id_] = entry
-                root_hash = await self.upload_index(list(entries.values()), 'root.docSchema')
+                root_hash = await self.upload_index(list(entries.values()), 'roothash')
                 try:
                     await self.client.put_root(root_hash, self.generation)
                 except ConflictError:
@@ -381,7 +400,7 @@ class Document(Item):
         results = {}
 
         async def fetch(entry):
-            results[entry.id] = await tree.client.get_blob(entry.hash)
+            results[entry.id] = await tree.client.get_blob(entry.hash, entry.id)
 
         async with trio.open_nursery() as nursery:
             for entry in files:
@@ -412,7 +431,7 @@ class Document(Item):
         if entry is None:
             return await self.raw()
         tree = await self._tree_()
-        return io.BytesIO(await tree.client.get_blob(entry.hash))
+        return io.BytesIO(await tree.client.get_blob(entry.hash, entry.id))
 
     async def upload(self, new_contents, type_):
         if type_ not in (FileType.pdf, FileType.epub):

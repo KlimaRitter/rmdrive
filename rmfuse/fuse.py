@@ -552,6 +552,8 @@ def main():
         logging.basicConfig(level=logging.DEBUG)
         # Fuse debug is really verbose, so stick that here.
         fuse_options.add('debug')
+    # Per-connection details from the HTTP library drown everything else out
+    logging.getLogger('httpcore').setLevel(logging.WARNING)
 
     if not isconnected():
         log.error('rmfuse cannot get online')

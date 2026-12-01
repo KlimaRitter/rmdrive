@@ -104,7 +104,7 @@ class Client:
         return self._limiter
 
     async def request(self, method, url, *, content=None, json_body=None,
-                      headers=None, auth=True, allow_renew=True):
+                      headers=None, auth=True, allow_renew=True, retries=3):
         if not url.startswith('http'):
             url = self.sync_host + '/' + url.lstrip('/')
         _headers = {'user-agent': USER_AGENT}
@@ -121,6 +121,17 @@ class Client:
                                                  json=json_body, headers=_headers)
             except httpx.HTTPError as error:
                 raise ApiError(f'{method} {url} failed: {error}')
+
+        if resp.status_code == 429 and retries > 0:
+            try:
+                delay = min(float(resp.headers.get('retry-after', 2)), 30)
+            except ValueError:
+                delay = 2
+            log.info(f'Rate limited by the cloud; waiting {delay:g}s')
+            await trio.sleep(delay)
+            return await self.request(method, url, content=content, json_body=json_body,
+                                      headers=headers, auth=auth, allow_renew=allow_renew,
+                                      retries=retries - 1)
 
         if auth and allow_renew and resp.status_code == 401:
             log.debug('Got 401 code; trying to renew token')
@@ -233,13 +244,16 @@ class Client:
         except (ValueError, KeyError):
             return None
 
-    async def get_blob(self, hash_, cacheable=False):
+    async def get_blob(self, hash_, filename, cacheable=False):
+        """Download a blob.  The server requires the name of the file it holds
+        (`roothash` for the root index, `<id>.docSchema` for a document index)."""
         if cacheable:
             data = cache.get_blob(hash_)
             if data is not None:
                 return data
-        resp = await self.request('GET', f'/sync/v3/files/{hash_}')
-        self.check_response(resp, f'Downloading {hash_}')
+        resp = await self.request('GET', f'/sync/v3/files/{hash_}',
+                                  headers={'rm-filename': filename})
+        self.check_response(resp, f'Downloading {filename}')
         data = resp.content
         if cacheable and len(data) <= MAX_CACHED_BLOB:
             cache.set_blob(hash_, data)

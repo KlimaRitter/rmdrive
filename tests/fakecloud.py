@@ -153,6 +153,8 @@ class FakeCloud:
         if path.startswith('/sync/v3/files/'):
             hash_ = path.rsplit('/', 1)[1]
             if request.method == 'GET':
+                if not request.headers.get('rm-filename'):
+                    return httpx.Response(400, json={'message': "unexpected 'rm-filename' http header"})
                 if hash_ not in self.blobs:
                     return httpx.Response(404)
                 return httpx.Response(200, content=self.blobs[hash_])
@@ -161,7 +163,8 @@ class FakeCloud:
                 assert request.headers.get('rm-filename')
                 crc = base64.b64encode(crc32c(data).to_bytes(4, 'big')).decode()
                 assert request.headers['x-goog-hash'] == f'crc32c={crc}'
-                if request.headers['rm-filename'].endswith('.docSchema'):
+                if request.headers['rm-filename'].endswith('.docSchema') or \
+                        request.headers['rm-filename'] == 'roothash':
                     schema, entries = parse_index(data)
                     assert schema == self.schema
                     assert hash_ == index_hash(entries)
