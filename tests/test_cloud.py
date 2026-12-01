@@ -470,3 +470,53 @@ def test_slow_open_notifies(monkeypatch):
         await fs._load_with_notice(SlowDoc(0.2))
     run(main)
     assert notes == ['Opening "Big notebook"…', '"Big notebook" is ready']
+
+
+def test_reopening_reuses_contents(monkeypatch):
+    pytest.importorskip('pyfuse3')
+    from rmfuse import fuse as rfuse
+    from rmfuse.config import FSMode
+    from rmfuse.status import status
+
+    class CountingDoc:
+        id = 'doc'
+        hash = 'h1'
+        name = 'Big notebook'
+        loads = 0
+
+        async def annotated(self, **kw):
+            CountingDoc.loads += 1
+            await trio.sleep(0.2)
+            return io.BytesIO(b'%PDF rendered')
+
+        async def type(self):
+            return FileType.notes
+
+    notes = []
+    monkeypatch.setattr(status, 'notifiers', [lambda title, body, urgent: notes.append(title)])
+    monkeypatch.setattr(rfuse, 'SLOW_OPEN_SECONDS', 0.05)
+    fs = rfuse.RmApiFS(FSMode.annot)
+    doc = CountingDoc()
+
+    async def main():
+        results = []
+
+        async def open_once():
+            results.append((await fs._load_shared(doc)).read())
+        async with trio.open_nursery() as nursery:  # Two opens at the same time
+            nursery.start_soon(open_once)
+            nursery.start_soon(open_once)
+        assert results == [b'%PDF rendered'] * 2
+
+        # Close it, and open it again straight away
+        fs.read_buffers[7] = io.BytesIO(b'%PDF rendered')
+        fs._read_keys[7] = fs._cache_key(doc)
+        fs._remember(7, fs.read_buffers.pop(7))
+        assert (await fs._load_shared(doc)).read() == b'%PDF rendered'
+
+        # A changed document is loaded afresh
+        doc.hash = 'h2'
+        await fs._load_shared(doc)
+    run(main)
+    assert CountingDoc.loads == 2
+    assert notes.count('Opening "Big notebook"…') == 2

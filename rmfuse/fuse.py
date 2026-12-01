@@ -2,6 +2,7 @@
 # This file is part of RMfuse and is distributed under the MIT license.
 
 import argparse
+import collections
 from collections import defaultdict
 import errno
 from importlib import metadata
@@ -45,6 +46,9 @@ except metadata.PackageNotFoundError:
 # turn a move into files/ into a move to the reMarkable trash.
 # Opening a file that takes longer than this shows a notification
 SLOW_OPEN_SECONDS = 3
+# Closed files are kept this long, and at most this many, for a quick reopen
+RECENT_SECONDS = 60
+RECENT_MAX = 4
 
 TRASH_DIR_RE = re.compile(rb'\.Trash(-\d+)?')
 DESKTOP_TRASH_PREFIX = 'DESKTOP_TRASH:'
@@ -180,6 +184,11 @@ class RmApiFS(fuse.Operations):
         self.uploading = dict()  # inode -> Document being uploaded
         self.virtual_items = dict()  # id -> desktop trash folders and files
         self.read_buffers = dict()
+        # Recently closed files, kept briefly: programs often open a file
+        # twice in a row (to check it, then to show it).
+        self.recent = collections.OrderedDict()  # key -> (contents, closed at)
+        self.loading = dict()  # key -> (trio.Event, result), loads under way
+        self._read_keys = dict()  # inode -> key of the contents in read_buffers
         self.fh_count = defaultdict(int)
         self._prev_read_fail_count = 0
 
@@ -457,7 +466,7 @@ class RmApiFS(fuse.Operations):
             busy = status.busy(f'Opening {item.name}')
             busy.__enter__()
             try:
-                contents = await self._load_with_notice(item)
+                contents = await self._load_shared(item)
             except RenderError as error:
                 log.error(str(error))
                 status.notify(f'Could not show {item.name}', str(error), key=f'render {item.id}')
@@ -470,6 +479,7 @@ class RmApiFS(fuse.Operations):
             finally:
                 busy.__exit__(None, None, None)
             self.read_buffers[inode] = contents
+            self._read_keys[inode] = self._cache_key(item)
 
         return self._get_file_handle(inode)
 
@@ -484,6 +494,59 @@ class RmApiFS(fuse.Operations):
                                          await item.type() == FileType.notes):
             return await item.annotated(**get_config('render'))
         return await item.contents()
+
+    def _cache_key(self, item):
+        if isinstance(item, (ModeFile, MemFile)):
+            return None  # Contents change; never reuse
+        return (item.id, getattr(item, 'hash', None), str(self.mode))
+
+    async def _load_shared(self, item):
+        """Load contents, reusing a file that was just closed, or one that is
+        already being loaded for another open."""
+        key = self._cache_key(item)
+        if key is None:
+            return await self._load_with_notice(item)
+
+        now_ = time.monotonic()
+        for old_key, (_, closed) in list(self.recent.items()):
+            if now_ - closed > RECENT_SECONDS:
+                del self.recent[old_key]
+        if key in self.recent:
+            contents, _ = self.recent.pop(key)
+            log.debug(f'Reusing recently closed {item}')
+            return self._copy(contents)
+
+        if key in self.loading:
+            done, result = self.loading[key]
+            await done.wait()
+            if 'error' in result:
+                raise result['error']
+            return self._copy(result['contents'])
+
+        done, result = trio.Event(), {}
+        self.loading[key] = (done, result)
+        try:
+            result['contents'] = await self._load_with_notice(item)
+        except Exception as error:
+            result['error'] = error
+            raise
+        finally:
+            del self.loading[key]
+            done.set()
+        return result['contents']
+
+    @staticmethod
+    def _copy(contents):
+        contents.seek(0)
+        return io.BytesIO(contents.read())
+
+    def _remember(self, fh, contents):
+        key = self._read_keys.pop(fh, None)
+        if key is None:
+            return
+        self.recent[key] = (contents, time.monotonic())
+        while len(self.recent) > RECENT_MAX:
+            self.recent.popitem(last=False)
 
     async def _load_with_notice(self, item):
         """Load a file's contents.  If that takes a while, say so in a
@@ -599,7 +662,7 @@ class RmApiFS(fuse.Operations):
 
         log.debug(f'Releasing inode {fh}')
         if fh in self.read_buffers:
-            del self.read_buffers[fh]
+            self._remember(fh, self.read_buffers.pop(fh))
 
         if fh not in self.write_buffers:
             return
