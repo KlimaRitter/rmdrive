@@ -568,8 +568,7 @@ class RmApiFS(fuse.Operations):
             await trio.sleep(SLOW_OPEN_SECONDS)
             result['slow'] = True
             status.notify(f'Opening "{item.name}"…',
-                          'Large documents take a while to download and draw.  It will '
-                          'open by itself when ready.')
+                          'This can take a moment.')
 
         async with trio.open_nursery() as nursery:
             nursery.start_soon(load)
@@ -578,7 +577,7 @@ class RmApiFS(fuse.Operations):
             raise result['error']
         if result.get('slow'):
             status.notify(f'"{item.name}" is ready',
-                          f'Opened in {time.monotonic() - started:.0f} seconds.',
+                          f'Took {time.monotonic() - started:.0f} s.',
                           sound='complete')
         return result['contents']
 
@@ -691,8 +690,8 @@ class RmApiFS(fuse.Operations):
             raise fuse.FUSEError(errno.EREMOTEIO)  # Unfortunately, this will be ignored
         finally:
             self.uploading.pop(fh, None)
-        status.notify(f'Uploaded {document.name}', 'It will appear on your reMarkable '
-                      'the next time it syncs.', sound='complete')
+        status.notify(f'Uploaded {document.name}',
+                      'Appears on your reMarkable after the next sync.', sound='complete')
 
     async def _import_raw(self, fh, document, data):
         self.uploading[fh] = document
@@ -710,8 +709,8 @@ class RmApiFS(fuse.Operations):
             raise fuse.FUSEError(errno.EREMOTEIO)
         finally:
             self.uploading.pop(fh, None)
-        status.notify(f'Uploaded {document.name}', 'With its handwriting.  It will appear on '
-                      'your reMarkable the next time it syncs.', sound='complete')
+        status.notify(f'Uploaded {document.name}',
+                      'With handwriting.  Appears after the next sync.', sound='complete')
 
     @async_op
     async def rename(self, p_inode_old, name_old, p_inode_new, name_new, flags, ctx=None):
