@@ -2,37 +2,42 @@
 
 """Page templates (lines, grids, dots, ...) behind notebook pages.
 
-The tablet's template images live on the tablet, not in the cloud, and are
-reMarkable's own artwork, so RMfuse can't use them directly.  Instead:
+The tablet's templates live on the tablet, not in the cloud, and are
+reMarkable's own work, so RMfuse doesn't ship them.  Instead:
 
   - If a template file of the same name is found in a templates folder
     (~/.local/share/rmfuse/templates, or rmrl's ~/.local/share/rmrl/templates),
     it is used.  Copy the folder /usr/share/remarkable/templates from the
-    tablet to use reMarkable's own artwork, including calendars and the like.
-  - Otherwise, common kinds of template (lined, grid, dotted, checklist, with
-    or without a margin) are recognised by name and drawn as simple patterns.
+    tablet there to have every template drawn exactly as on the tablet.  Both
+    the current `.template` format and older `.svg`/`.png` files work.
+  - Otherwise, the common kinds of template (lined, grid, dotted, checklist,
+    with or without a margin) are drawn as simple patterns, with the
+    tablet's spacing and positions.
   - Anything else is left blank.
 """
 
 import json
 import logging
+import math
 import os
 import re
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-# Pattern colour: the light grey of the tablet's own templates
-LINE_GREY = (0.62, 0.62, 0.62)
-
-# Spacing in screen pixels (226 per inch, about 8.9 per millimetre)
-SPACINGS = {
-    'lines': {'small': 53, 'medium': 75, 'large': 98},
-    'grid': {'small': 44, 'medium': 62, 'large': 89},
-    'dots': {'small': 44, 'medium': 62, 'large': 89},
-}
-TOP_MARGIN = 150     # Where ruled lines start, in pixels from the top
-SIDE_MARGIN = 120    # Position of a margin line, in pixels from the left
+# Measurements of the tablet's own templates, in screen pixels (226 per inch).
+# (spacing, position of the first line)
+LINES = {'small': (52, 0), 'medium': (78.7, 177.8), 'large': (97, 162)}
+GRIDS = {'small': (52, -25), 'medium': (78.3, 0), 'large': (104, -78)}
+DOTS = {'small': (42.5, -21), 'medium': (78, -1), 'large': (78, -1)}
+MARGIN_X = 478        # Margin line, from the left edge of the paper area
+CHECKLIST_ROW = 97.4  # Checklist rows
+CHECKLIST_TOP = 270   # First checkbox
+CHECKLIST_BOX = 55    # Checkbox size
+CHECKLIST_BOX_X = 86  # Left edge of the checkboxes
+CHECKLIST_LINE_X = 211  # Where the line beside each box starts
+CHECKLIST_DEADLINE_Y = 192  # The line for a deadline at the top
+PAGE_W, PAGE_H = 1404, 1872
 
 
 def template_dirs():
@@ -102,7 +107,7 @@ def describe(name):
 
 def find_template_file(name):
     for folder in template_dirs():
-        for ext in ('.svg', '.png'):
+        for ext in ('.template', '.svg', '.png'):
             path = folder / f'{name}{ext}'
             if path.is_file():
                 return path
@@ -118,7 +123,17 @@ def draw(c, name, width_px, height_px, alpha=0.3):
     path = find_template_file(name)
     if path is not None:
         try:
-            _draw_file(c, path, width_px, height_px, alpha)
+            if path.suffix == '.template':
+                from . import template_format
+                c.saveState()
+                c.translate(-width_px / 2, 0)  # .template files start at the left
+                try:
+                    template_format.draw(c, template_format.load(path), PAGE_W, PAGE_H,
+                                         max(height_px, PAGE_H), alpha)
+                finally:
+                    c.restoreState()
+            else:
+                _draw_file(c, path, width_px, height_px, alpha)
             return True
         except Exception as error:
             log.warning(f'Could not draw template file {path}: {error}')
@@ -130,47 +145,57 @@ def draw(c, name, width_px, height_px, alpha=0.3):
         return False
     kind, size, margin = shape
     left, right = -width_px / 2, width_px / 2
+    # The tablet lays its templates out from a square "paper" area centred
+    # on the page; this is its left edge, relative to the page centre.
+    paper_x = -PAGE_H / 2
 
     c.saveState()
-    c.setStrokeColorRGB(*LINE_GREY)
-    c.setFillColorRGB(*LINE_GREY)
-    c.setStrokeAlpha(min(1.0, alpha * 2))
-    c.setFillAlpha(min(1.0, alpha * 2))
+    c.setStrokeColorRGB(0, 0, 0)
+    c.setFillColorRGB(0, 0, 0)
+    c.setStrokeAlpha(alpha)
+    c.setFillAlpha(alpha)
     c.setLineWidth(2)
 
-    if kind in ('lines', 'checklist'):
-        step = SPACINGS['lines'][size if kind == 'lines' else 'large']
-        y = TOP_MARGIN
-        while y < height_px - step / 2:
+    def repeat(start, step, low, high):
+        value = start - math.ceil((start - low) / step) * step
+        while value <= high:
+            yield value
+            value += step
+
+    if kind == 'lines':
+        step, top = LINES[size]
+        for y in repeat(top, step, top, height_px):
             c.line(left, y, right, y)
-            if kind == 'checklist':
-                box = step * 0.45
-                c.rect(left + 70, y - step / 2 - box / 2, box, box, stroke=1, fill=0)
-            y += step
+    elif kind == 'checklist':
+        # A line for the deadline at the top, then a box and line per row
+        c.line(left, CHECKLIST_DEADLINE_Y, right, CHECKLIST_DEADLINE_Y)
+        c.saveState()
+        c.translate(left + PAGE_W / 2 + 522, 152 + 24 * 0.8)
+        c.scale(1, -1)
+        c.setFont('Helvetica', 24)
+        c.drawString(0, 0, 'Deadline')
+        c.restoreState()
+        y = CHECKLIST_TOP
+        while y < height_px:
+            c.rect(left + CHECKLIST_BOX_X, y, CHECKLIST_BOX, CHECKLIST_BOX, stroke=1, fill=0)
+            line_y = y + CHECKLIST_BOX
+            c.line(left + CHECKLIST_LINE_X, line_y, right, line_y)
+            y += CHECKLIST_ROW
     elif kind == 'grid':
-        step = SPACINGS['grid'][size]
-        x = -(int(width_px / 2 / step)) * step
-        while x <= right:
+        step, offset = GRIDS[size]
+        for x in repeat(paper_x + offset, step, left, right):
             c.line(x, 0, x, height_px)
-            x += step
-        y = step
-        while y < height_px:
+        for y in repeat(0, step, 0, height_px):
             c.line(left, y, right, y)
-            y += step
     elif kind == 'dots':
-        step = SPACINGS['dots'][size]
-        x0 = -(int(width_px / 2 / step)) * step
-        y = step
-        while y < height_px:
-            x = x0
-            while x <= right:
-                c.circle(x, y, 2.6, stroke=0, fill=1)
-                x += step
-            y += step
+        step, offset = DOTS[size]
+        for y in repeat(0, step, 0, height_px):
+            for x in repeat(paper_x + offset, step, left, right):
+                c.rect(x, y, 2.5, 2.5, stroke=0, fill=1)
 
     if margin:
-        c.setStrokeColorRGB(0.85, 0.45, 0.45)
-        c.line(left + SIDE_MARGIN, 0, left + SIDE_MARGIN, height_px)
+        x = paper_x + MARGIN_X
+        c.line(x, 0, x, height_px)
     c.restoreState()
     return True
 
