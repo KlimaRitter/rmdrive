@@ -121,3 +121,28 @@ def test_unreadable_page_is_skipped():
         f'{DOC}.pdf': base,
         f'{DOC}/a.rm': b'reMarkable .lines file, version=6          garbage'}
     assert render.render(DOC, files).getvalue() == base
+
+
+def test_landscape_document_uses_wide_screen():
+    base = make_pdf(1, size=(842, 595))
+    content = {'orientation': 'landscape',
+               'cPages': {'pages': [{'id': 'a', 'redir': {'value': 0}}]}}
+    files = {f'{DOC}.content': json.dumps(content).encode(), f'{DOC}.pdf': base,
+             f'{DOC}/a.rm': page([line([(-900, 100), (900, 100)])])}
+    assert len(pages_of(render.render(DOC, files).getvalue())) == 1
+
+
+def test_diagnose(tmp_path, capsys):
+    import zipfile
+    from rmfuse import diagnose
+    path = tmp_path / 'doc.zip'
+    with zipfile.ZipFile(path, 'w') as zf:
+        zf.writestr(f'{DOC}.content', json.dumps({'orientation': 'landscape', 'cPages': {
+            'pages': [{'id': 'a', 'redir': {'value': 0}}]}}))
+        zf.writestr(f'{DOC}.pdf', make_pdf(1, size=(842, 595)))
+        zf.writestr(f'{DOC}/a.rm', page([line([(-900, 100), (900, 300)])]))
+    diagnose.main(str(path))
+    out = capsys.readouterr().out
+    assert "orientation: 'landscape'" in out
+    assert 'box [0, 0, 842, 595]' in out
+    assert 'x -900..900, y 100..300' in out
