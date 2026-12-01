@@ -236,8 +236,13 @@ the defaults.
 
 ## Known limitations
 
-- **Page templates** (lines, grids and so on) are not drawn behind
-  handwriting made with current tablet software.
+- **Page templates:** lined, grid, dotted and checklist pages are drawn as
+  simple patterns. reMarkable's own template artwork, such as calendars, lives
+  on the tablet rather than in the cloud. To use it, copy the folder
+  `/usr/share/remarkable/templates` from the tablet (over SSH or USB) to
+  `~/.local/share/rmfuse/templates`. Other templates are left blank. The
+  `template_alpha` setting in the config file controls how strongly
+  templates show, and 0 hides them.
 - **File sizes are estimates** in `annot` mode until a document has been
   opened once. A few programs are confused by this; opening the file a second
   time usually helps. For the same reason, reading past the end of a file can

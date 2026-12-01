@@ -39,6 +39,7 @@ packages = [{ include = "rmfuse" }]
 
 [tool.poetry.group.dev.dependencies]
 pytest = ">=7"
+pymupdf = ">=1.23"
 pylint = ">=2.6"
 
 [tool.pytest.ini_options]

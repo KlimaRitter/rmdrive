@@ -129,9 +129,9 @@ def test_pdf_annotations_use_screen_resolution(monkeypatch):
     drawn = []
     original = render._draw_page
 
-    def spy(c, content, page_w, page_h, scale):
+    def spy(c, content, page_w, page_h, scale, *args, **kw):
         drawn.append((page_w, page_h, scale))
-        return original(c, content, page_w, page_h, scale)
+        return original(c, content, page_w, page_h, scale, *args, **kw)
     monkeypatch.setattr(render, '_draw_page', spy)
     for size in ((595, 842), (842, 595)):
         base = make_pdf(1, size=size)
@@ -162,3 +162,131 @@ def test_diagnose(tmp_path, capsys):
 def test_empty_notebook_is_one_blank_page():
     files = {f'{DOC}.content': b'{}'}
     assert len(pages_of(render.render(DOC, files).getvalue())) == 1
+
+
+# Templates ------------------------------------------------------------------------
+
+@pytest.mark.parametrize('name, expected', [
+    ('P Lines small', ('lines', 'small', False)),
+    ('P Lines medium', ('lines', 'medium', False)),
+    ('LS Grid large', ('grid', 'large', False)),
+    ('P Grid margin med', ('grid', 'medium', True)),
+    ('P Dots S', ('dots', 'small', False)),
+    ('P Checklist', ('checklist', 'medium', False)),
+    ('Lined margin', ('lines', 'medium', True)),
+    ('Blank', None),
+    ('P Calendar Month', None),
+    ('', None),
+])
+def test_template_names(name, expected):
+    from rmfuse import templates
+    assert templates.describe(name) == expected
+
+
+def test_page_templates_from_content_and_pagedata():
+    from rmfuse import templates
+    new = {f'{DOC}.content': json.dumps({'cPages': {'pages': [
+        {'id': 'a', 'template': {'timestamp': '1:1', 'value': 'P Grid small'}},
+        {'id': 'b'}]}}).encode()}
+    assert templates.page_templates(DOC, new) == {'a': 'P Grid small'}
+    old = {f'{DOC}.content': json.dumps({'pages': ['a', 'b']}).encode(),
+           f'{DOC}.pagedata': b'P Lines small\nBlank\n'}
+    assert templates.page_templates(DOC, old) == {'a': 'P Lines small', 'b': 'Blank'}
+
+
+def _notebook(template, rm=True):
+    content = {'cPages': {'pages': [{'id': 'p', 'template': {'value': template}}]}}
+    files = {f'{DOC}.content': json.dumps(content).encode()}
+    if rm:
+        files[f'{DOC}/p.rm'] = page([line([(0, 300), (200, 400)])])
+    return files
+
+
+def _page_ink(pdf_bytes):
+    """How much of the page is not white (0 to 1)."""
+    pymupdf = pytest.importorskip('pymupdf')
+    pix = pymupdf.open(stream=pdf_bytes, filetype='pdf')[0].get_pixmap(dpi=40)
+    samples = pix.samples
+    dark = sum(1 for i in range(0, len(samples), pix.n) if samples[i] < 250)
+    return dark / (pix.width * pix.height)
+
+
+def test_templates_are_drawn_on_notebook_pages(tmp_path, monkeypatch):
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path))  # No template files
+    blank = _page_ink(render.render(DOC, _notebook('Blank')).getvalue())
+    lined = _page_ink(render.render(DOC, _notebook('P Lines small')).getvalue())
+    hidden = _page_ink(render.render(DOC, _notebook('P Lines small'), template_alpha=0)
+                       .getvalue())
+    unknown = _page_ink(render.render(DOC, _notebook('P Calendar')).getvalue())
+    assert lined > blank * 3
+    assert hidden == pytest.approx(blank)
+    assert unknown == pytest.approx(blank)
+    # A page with a template but no handwriting still gets its template
+    assert _page_ink(render.render(DOC, _notebook('P Grid small', rm=False)).getvalue()) > 0.01
+
+
+def test_template_files_are_used_when_available(tmp_path, monkeypatch):
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path))
+    folder = tmp_path / 'rmfuse' / 'templates'
+    folder.mkdir(parents=True)
+    (folder / 'P Calendar.svg').write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1404" height="1872">'
+        '<rect x="0" y="0" width="1404" height="1872" fill="black"/></svg>')
+    ink = _page_ink(render.render(DOC, _notebook('P Calendar')).getvalue())
+    assert ink > 0.9  # The black file, faded to grey, covers the page
+
+
+def test_templates_are_not_drawn_over_pdf_pages(tmp_path, monkeypatch):
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path))
+    base = make_pdf(1)
+    content = {'cPages': {'pages': [{'id': 'a', 'redir': {'value': 0},
+                                     'template': {'value': 'P Grid small'}}]}}
+    files = {f'{DOC}.content': json.dumps(content).encode(), f'{DOC}.pdf': base,
+             f'{DOC}/a.rm': page([line([(0, 300), (10, 310)])])}
+    assert _page_ink(render.render(DOC, files).getvalue()) < 0.05
+
+
+def test_highlighter_stays_under_ink():
+    """A highlighter drawn after a pen stroke must not wash the ink out."""
+    pymupdf = pytest.importorskip('pymupdf')
+    from rmscene import scene_items as si
+
+    def stroke(points, tool, color, width):
+        return si.Line(color=color, tool=tool, thickness_scale=2.0, starting_length=0.0,
+                       points=[si.Point(x, y, 10, 0, width, 120) for x, y in points])
+
+    ink = stroke([(0, 100), (0, 700)], si.Pen.FINELINER_2, si.PenColor.BLACK, 8)
+    marker = stroke([(-300, 400), (300, 400)], si.Pen.HIGHLIGHTER_2, si.PenColor.YELLOW, 200)
+    files = {f'{DOC}.content': json.dumps({'cPages': {'pages': [{'id': 'p'}]}}).encode(),
+             f'{DOC}/p.rm': page([ink, marker])}  # Highlighter drawn last
+    pdf = render.render(DOC, files).getvalue()
+    pix = pymupdf.open(stream=pdf, filetype='pdf')[0].get_pixmap(dpi=226)
+    centre = SCREEN_WIDTH // 2
+
+    def pixel(x, y):
+        i = (y * pix.width + x) * pix.n
+        return tuple(pix.samples[i:i + 3])
+
+    assert max(pixel(centre, 400)) < 80          # Ink under the highlighter: still dark
+    assert pixel(centre + 150, 400)[2] < 200     # Highlighted paper: yellow
+    assert min(pixel(centre + 150, 400)[:2]) > 200
+
+
+def test_highlighters_on_pdf_keep_text_readable():
+    """On PDF pages, a highlighter tints the printed text rather than hiding it."""
+    pymupdf = pytest.importorskip('pymupdf')
+    from rmscene import scene_items as si
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(595, 842))
+    c.rect(0, 842 - 130, 595, 20, stroke=0, fill=1)  # A black bar, like a line of text
+    c.save()
+    marker = si.Line(color=si.PenColor.YELLOW, tool=si.Pen.HIGHLIGHTER_2,
+                     thickness_scale=2.0, starting_length=0.0,
+                     points=[si.Point(x, 380, 10, 0, 200, 120) for x in (-300, 300)])
+    files = {f'{DOC}.content': json.dumps({'cPages': {'pages': [
+        {'id': 'a', 'redir': {'value': 0}}]}}).encode(),
+        f'{DOC}.pdf': buf.getvalue(), f'{DOC}/a.rm': page([marker])}
+    pdf = render.render(DOC, files).getvalue()
+    pix = pymupdf.open(stream=pdf, filetype='pdf')[0].get_pixmap(dpi=72)
+    i = (int(842 - 120) * 0 + 120 * pix.width + 297) * pix.n
+    assert max(pix.samples[i:i + 3]) < 80   # The "text" under the highlighter is still dark
