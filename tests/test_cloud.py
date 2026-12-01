@@ -615,3 +615,15 @@ def test_kernel_is_told_to_recheck_soon():
     fs = rfuse.RmApiFS(FSMode.annot)
     entry = run(fs._getattr, 2)  # The .mode file
     assert entry.attr_timeout == entry.entry_timeout == rfuse.ATTR_TIMEOUT <= 30
+
+
+def test_listtemplates(cloud, capsys):
+    from rmfuse.cloud import listtemplates
+    cloud.add_pdf('Not a template')
+    cloud.add_item('My planner', 'TemplateType',
+                   files={'{ID}.template': b'{"name": "My planner", "items": []}'})
+    run(listtemplates.main)
+    out = capsys.readouterr().out
+    assert "Template 1: 'My planner'" in out
+    assert 'file: template' in out and '"name": "My planner"' in out
+    assert '1 template(s) in the cloud' in out
