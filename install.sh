@@ -40,6 +40,7 @@ if [ "${1:-}" = "--uninstall" ]; then
     if mountpoint -q "$HOME/remarkable" 2>/dev/null; then
         fail "$HOME/remarkable is still mounted; run: fusermount3 -u ~/remarkable"
     fi
+    if [ -x "$BIN/rmfuse" ]; then "$BIN/rmfuse" --autostart off >/dev/null 2>&1 || true; fi
     rm -f "$BIN/rmfuse"
     rm -rf "$DIR"
     echo "Removed $DIR and $BIN/rmfuse."
@@ -150,6 +151,10 @@ The first time, it asks for a one-time code from
     https://my.remarkable.com/device/desktop/connect
 Your files then appear in ~/remarkable.  To stop it:
     fusermount3 -u ~/remarkable
+
+To mount it automatically whenever you log in:
+    $cmd --autostart on
+    systemctl --user start rmfuse
 
 To update later, run this installer again.  To remove RMfuse, run it with --uninstall.
 EOF

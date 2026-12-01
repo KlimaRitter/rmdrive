@@ -167,6 +167,32 @@ To unmount and halt RMfuse, use the `fusermount` command:
 fusermount -u ~/remarkable
 ```
 
+### Desktop integration
+
+When run in a desktop session, RMfuse shows an icon in the system tray. It
+shows whether RMfuse is connected, busy or having trouble, and has a menu to
+open the folder, switch modes, refresh, start at login, and unmount. RMfuse
+also shows desktop notifications when an upload finishes or fails. Use
+`--no-tray` or `--no-notifications` to turn these off.
+
+The tray icon works in KDE Plasma, XFCE, Cinnamon and most other desktops. On
+GNOME, install and enable the "AppIndicator and KStatusNotifierItem Support"
+extension (on Arch: `sudo pacman -S gnome-shell-extension-appindicator`).
+
+To mount your reMarkable Cloud automatically when you log in:
+```
+rmfuse --autostart on
+systemctl --user start rmfuse
+```
+This installs a systemd user service, which also restarts RMfuse if it
+crashes. `rmfuse --autostart off` undoes it, and `journalctl --user -u rmfuse`
+shows its log. If RMfuse needs a new one-time code while running in the
+background, it opens the reMarkable page in your browser and asks for the code
+in a small window (this needs `zenity` or `kdialog`).
+
+Moving files to the trash in a file manager moves them to the reMarkable
+trash, where they can be restored from the tablet.
+
 ### Modes
 
 RMfuse offers several modes to display your reMarkable Cloud files.  You

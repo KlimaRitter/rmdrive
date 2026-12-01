@@ -10,8 +10,11 @@ import json
 import logging
 import os
 import platform
+import re
 import socket
 import stat
+import uuid
+import subprocess
 import sys
 from urllib.parse import urlparse
 
@@ -19,18 +22,69 @@ import bidict
 import trio
 
 from .cloud import Document, Folder, Item, invalidate_cache, get_client_s
+from .cloud.items import VirtualFolder
 from .cloud.const import AUTH_HOST, ROOT_ID, SYNC_HOST, FileType
 from .cloud.exceptions import ApiError, AuthError, RenderError, VirtualItemError
 from .cloud.utils import now
 
 from .config import FSMode, get_config, write_default_config
 from .fuselib import async_op, fuse, is_pyfuse3
+from .status import status
 
 log = logging.getLogger(__name__)
 try:
     VERSION = metadata.version('rmfuse')
 except metadata.PackageNotFoundError:
     VERSION = 'unknown'
+
+# Desktop trash folders (freedesktop trash spec).  File managers "move to
+# trash" by making $mount/.Trash-<uid>/{files,info}, writing a .trashinfo
+# file into info/ and renaming the item into files/.  These folders can't be
+# stored in the cloud, so we keep them in memory, hidden from listings, and
+# turn a move into files/ into a move to the reMarkable trash.
+TRASH_DIR_RE = re.compile(rb'\.Trash(-\d+)?')
+DESKTOP_TRASH_PREFIX = 'DESKTOP_TRASH:'
+
+
+def is_desktop_trash(folder, name):
+    return folder.id == ROOT_ID and TRASH_DIR_RE.fullmatch(name) is not None
+
+
+def in_desktop_trash(item):
+    return item.id.startswith(DESKTOP_TRASH_PREFIX)
+
+
+class MemFile():
+    """A small file kept only in memory (desktop trash bookkeeping)."""
+
+    virtual = True
+
+    def __init__(self, name, parent):
+        self.name = name
+        self.parent = parent
+        self.id = f'{DESKTOP_TRASH_PREFIX}file:{uuid.uuid4()}'
+        self.data = bytearray()
+        self.mtime = now()
+
+    def __repr__(self):
+        return f'<MemFile "{self.name}">'
+
+    def describe(self):
+        return {'id': self.id, 'name': self.name}
+
+    async def contents(self):
+        return io.BytesIO(bytes(self.data))
+
+    async def size(self):
+        return len(self.data)
+
+    async def write(self, offset, buf):
+        if offset > len(self.data):
+            self.data.extend(b'\0' * (offset - len(self.data)))
+        self.data[offset:offset + len(buf)] = buf
+        self.mtime = now()
+        return len(buf)
+
 
 class ModeFile():
 
@@ -114,13 +168,33 @@ class RmApiFS(fuse.Operations):
         self._next_inode = fuse.ROOT_INODE
         self.inode_map = bidict.bidict()
         self.inode_map[self.next_inode()] = ''
+        self._mode = None
         self.mode = mode
         self.mode_file = ModeFile(self)
         self.inode_map[self.next_inode()] = self.mode_file.id
         self.write_buffers = dict()
+        self.uploading = dict()  # inode -> Document being uploaded
+        self.virtual_items = dict()  # id -> desktop trash folders and files
         self.read_buffers = dict()
         self.fh_count = defaultdict(int)
         self._prev_read_fail_count = 0
+
+    @property
+    def mode(self):
+        return self._mode
+
+    @mode.setter
+    def mode(self, value):
+        self._mode = value
+        status.set_mode(value)
+
+    async def refresh(self):
+        with status.busy('Refreshing from the cloud'):
+            await invalidate_cache()
+            try:
+                await self.get_by_id(ROOT_ID)
+            except fuse.FUSEError:
+                pass
 
     def next_inode(self):
         value = self._next_inode
@@ -138,14 +212,22 @@ class RmApiFS(fuse.Operations):
     async def get_by_id(self, id_):
         if id_ == self.mode_file.id:
             return self.mode_file
+        if id_ in self.virtual_items:
+            return self.virtual_items[id_]
         try:
-            return await Item.get_by_id(id_)
+            item = await Item.get_by_id(id_)
+            status.connected()
+            return item
         except ApiError as error:
             log.error(f'Could not get file list from cloud: {error}')
+            status.error(f'Cannot reach the reMarkable Cloud: {error}')
             raise fuse.FUSEError(errno.EREMOTEIO)
         except KeyError:
             # It may be a newly-created file that hasn't been uploaded yet
             for item, _ in self.write_buffers.values():
+                if item.id == id_:
+                    return item
+            for item in self.uploading.values():
                 if item.id == id_:
                     return item
             log.error(f'Attempt to get non-existent Item {id_}')
@@ -157,7 +239,7 @@ class RmApiFS(fuse.Operations):
             return b'.'
         if pitem and pitem.parent == item.id:
             return b'..'
-        if isinstance(item, ModeFile):
+        if isinstance(item, ModeFile) or in_desktop_trash(item):
             return item.name.encode('utf-8')
         parent = pitem
         if parent is None or item not in getattr(parent, 'children', ()):
@@ -194,6 +276,8 @@ class RmApiFS(fuse.Operations):
         seen = set()
         for child in folder.children:
             name = await self._base_filename(child)
+            if is_desktop_trash(folder, name):
+                continue
             if name in seen:
                 stem, dot, ext = name.rpartition(b'.')
                 if not dot or isinstance(child, Folder):
@@ -213,6 +297,10 @@ class RmApiFS(fuse.Operations):
         folder = await self.get_by_id(self.get_id(p_inode))
         if folder.id == ROOT_ID and name == self.mode_file.name.encode('utf-8'):
             return self.mode_file
+        if is_desktop_trash(folder, name):
+            return self.virtual_items.get(DESKTOP_TRASH_PREFIX + name.decode())
+        if in_desktop_trash(folder):
+            return next((c for c in folder.children if c.name.encode() == name), None)
         for child_name, child in await self._child_names(folder):
             if child_name == name:
                 return child
@@ -259,7 +347,7 @@ class RmApiFS(fuse.Operations):
             elif isinstance(item, Folder):
                 entry.st_mode = (stat.S_IFDIR | 0o755)
                 entry.st_size = 0
-            elif isinstance(item, ModeFile):
+            elif isinstance(item, (ModeFile, MemFile)):
                 entry.st_mode = (stat.S_IFREG | 0o644)
                 entry.st_size = await item.size()
             stamp = max(int(item.mtime.timestamp() * 1e9), 0)
@@ -318,10 +406,13 @@ class RmApiFS(fuse.Operations):
     async def _readdir_named(self, inode):
         item, direntries = await self._readdir_entries(inode)
         children = {id(child): name for name, child in await self._child_names(item)}
+        all_children = {id(child) for child in item.children}
         named = []
         for c in direntries:
             name = children.get(id(c)) if c is not item else None
             if name is None:
+                if c is not item and id(c) in all_children:
+                    continue  # Hidden, like desktop trash folders
                 name = await self.filename(c, item)
             named.append((name, c))
         return named
@@ -352,14 +443,17 @@ class RmApiFS(fuse.Operations):
         log.debug(f'Opening inode {inode} with flags {flags}')
         if inode not in self.inode_map:
             raise fuse.FUSEError(errno.ENOENT)
-        if (flags & os.O_RDWR or flags & os.O_WRONLY) and self.get_id(inode) != self.mode_file.id:
+        if (flags & os.O_RDWR or flags & os.O_WRONLY) and self.get_id(inode) != self.mode_file.id \
+                and not self.get_id(inode).startswith(DESKTOP_TRASH_PREFIX):
             raise fuse.FUSEError(errno.EPERM)
 
         # Get the contents once and cache in anticipation of multiple read calls.
         if inode not in self.read_buffers:
             item = await self.get_by_id(self.get_id(inode))
+            busy = status.busy(f'Opening {item.name}')
+            busy.__enter__()
             try:
-                if isinstance(item, ModeFile):
+                if isinstance(item, (ModeFile, MemFile)):
                     contents = await item.contents()
                 elif self.mode == FSMode.meta:
                     contents = io.BytesIO(
@@ -373,10 +467,15 @@ class RmApiFS(fuse.Operations):
                     contents = await item.contents()
             except RenderError as error:
                 log.error(str(error))
+                status.notify(f'Could not show {item.name}', str(error), key=f'render {item.id}')
                 raise fuse.FUSEError(errno.EIO)
             except ApiError as error:
                 log.error(f'Could not download {item}: {error}')
+                status.notify(f'Could not download {item.name}', str(error),
+                              key=f'download {item.id}')
                 raise fuse.FUSEError(errno.EREMOTEIO)
+            finally:
+                busy.__exit__(None, None, None)
             self.read_buffers[inode] = contents
 
         return self._get_file_handle(inode)
@@ -409,10 +508,25 @@ class RmApiFS(fuse.Operations):
         if existing:
             raise fuse.FUSEError(errno.EEXIST)
         parent = self.get_id(p_inode)
+        if parent.startswith(DESKTOP_TRASH_PREFIX):
+            folder = self.virtual_items[parent]
+            memfile = MemFile(name.decode('utf-8', 'replace'), parent)
+            folder.children.append(memfile)
+            self.virtual_items[memfile.id] = memfile
+            inode = self.get_inode(memfile.id)
+            return (self._get_file_handle(inode), await self._getattr(inode, ctx))
         basename, _, ext = name.decode('utf-8').replace('\u2215', '/').rpartition('.')
         if not basename:
             basename, ext = ext, ''
-        if ext not in ('pdf', 'epub'):
+        if ext and ext.lower() not in ('pdf', 'epub'):
+            # Refuse straight away, so the copy fails visibly
+            log.warning(f'Refusing to create {name}: only PDF and EPUB files can be uploaded')
+            if not name.startswith(b'.'):
+                status.notify(f'Cannot upload {name.decode("utf-8", "replace")}',
+                              'Only PDF and EPUB files can be uploaded to the reMarkable.',
+                              key=f'refuse {name}')
+            raise fuse.FUSEError(errno.EPERM)
+        if not ext:
             log.warning(f'Trying to create file {name}.  '
                         'If this is not a PDF or EPUB file, it will fail.')
         document = Document.new(basename, parent)
@@ -426,6 +540,8 @@ class RmApiFS(fuse.Operations):
         log.debug(f'Writing to {fh} at {offset}, length {len(buf)}')
         if self.get_id(fh) == self.mode_file.id:
             return await self.mode_file.write(offset, buf)
+        if self.get_id(fh) in self.virtual_items:
+            return await self.virtual_items[self.get_id(fh)].write(offset, buf)
 
         if fh in self.write_buffers:
             document, data = self.write_buffers[fh]
@@ -457,12 +573,22 @@ class RmApiFS(fuse.Operations):
             type_ = FileType.epub
         else:
             log.error(f'Error: Not a PDF or EPUB file (file was {document.name})')
+            status.notify(f'Upload failed: {document.name}',
+                          'Only PDF and EPUB files can be uploaded to the reMarkable.',
+                          urgent=True)
             raise fuse.FUSEError(errno.EIO)  # Unfortunately, this will be ignored
+        self.uploading[fh] = document
         try:
-            await document.upload(io.BytesIO(data), type_)
+            with status.busy(f'Uploading {document.name}'):
+                await document.upload(io.BytesIO(data), type_)
         except ApiError as error:
             log.error(f'API Error: {error}')
+            status.notify(f'Upload failed: {document.name}', str(error), urgent=True)
             raise fuse.FUSEError(errno.EREMOTEIO)  # Unfortunately, this will be ignored
+        finally:
+            self.uploading.pop(fh, None)
+        status.notify(f'Uploaded {document.name}', 'It will appear on your reMarkable '
+                      'the next time it syncs.')
 
     @async_op
     async def rename(self, p_inode_old, name_old, p_inode_new, name_new, flags, ctx=None):
@@ -470,6 +596,10 @@ class RmApiFS(fuse.Operations):
         item = await self.get_by_name(p_inode_old, name_old)
         if item is None:
             raise fuse.FUSEError(errno.ENOENT)
+        parent_new = await self.get_by_id(self.get_id(p_inode_new))
+
+        if in_desktop_trash(item) or in_desktop_trash(parent_new):
+            return await self._rename_desktop_trash(item, parent_new, name_new)
 
         basename = name_new.decode('utf-8').replace('\u2215', '/')
         if not isinstance(item, Folder) and '.' in basename:
@@ -477,7 +607,6 @@ class RmApiFS(fuse.Operations):
         if p_inode_old != p_inode_new and await self.get_by_name(p_inode_new, name_new):
             raise fuse.FUSEError(errno.EEXIST)
 
-        parent_new = await self.get_by_id(self.get_id(p_inode_new))
         try:
             item.parent = parent_new.id
             item.name = basename
@@ -487,12 +616,41 @@ class RmApiFS(fuse.Operations):
         except (VirtualItemError, AttributeError):  # AttributeError from .mode file
             raise fuse.FUSEError(errno.EPERM)
 
+    async def _rename_desktop_trash(self, item, parent_new, name_new):
+        name = name_new.decode('utf-8', 'replace')
+        if isinstance(item, MemFile) and in_desktop_trash(parent_new):
+            # Bookkeeping files moving around inside the desktop trash
+            old_parent = self.virtual_items[item.parent]
+            old_parent.children.remove(item)
+            for other in [c for c in parent_new.children if c.name == name]:
+                parent_new.children.remove(other)
+                self.virtual_items.pop(other.id, None)
+            item.name, item.parent = name, parent_new.id
+            parent_new.children.append(item)
+            return
+        if parent_new.id.endswith('/files') and not in_desktop_trash(item) \
+                and not getattr(item, 'virtual', True):
+            # "Move to trash": put it in the reMarkable trash instead
+            log.info(f'Moving {item} to the reMarkable trash')
+            try:
+                with status.busy(f'Moving {item.name} to the trash'):
+                    await item.delete()
+            except ApiError as error:
+                status.notify(f'Could not delete {item.name}', str(error), urgent=True)
+                raise fuse.FUSEError(errno.EREMOTEIO)
+            return
+        raise fuse.FUSEError(errno.EPERM)
+
     @async_op
     async def unlink(self, p_inode, name, ctx=None):
         log.debug(f'Unlinking {name}')
         item = await self.get_by_name(p_inode, name)
         if item is None:
             raise fuse.FUSEError(errno.ENOENT)
+        if isinstance(item, MemFile):
+            self.virtual_items[item.parent].children.remove(item)
+            self.virtual_items.pop(item.id, None)
+            return
         if isinstance(item, Folder):
             raise fuse.FUSEError(errno.EISDIR)
         try:
@@ -522,6 +680,13 @@ class RmApiFS(fuse.Operations):
     @async_op
     async def mkdir(self, p_inode, name, mode, ctx=None):
         log.debug(f'Making directory {name}')
+        folder = await self.get_by_id(self.get_id(p_inode))
+        if is_desktop_trash(folder, name) or in_desktop_trash(folder):
+            if await self.get_by_name(p_inode, name):
+                raise fuse.FUSEError(errno.EEXIST)
+            if in_desktop_trash(folder):
+                raise fuse.FUSEError(errno.EPERM)
+            return await self._getattr(self.get_inode(self._make_desktop_trash(name).id))
         existing = await self.get_by_name(p_inode, name)
         if existing:
             raise fuse.FUSEError(errno.EEXIST)
@@ -536,6 +701,16 @@ class RmApiFS(fuse.Operations):
 
         inode = self.get_inode(folder.id)
         return await self._getattr(inode)
+
+    def _make_desktop_trash(self, name):
+        name = name.decode()
+        trash = VirtualFolder(name, DESKTOP_TRASH_PREFIX + name, ROOT_ID)
+        self.virtual_items[trash.id] = trash
+        for sub in ('files', 'info'):
+            child = VirtualFolder(sub, f'{trash.id}/{sub}', trash.id)
+            trash.children.append(child)
+            self.virtual_items[child.id] = child
+        return trash
 
     @async_op
     async def statfs(self, ctx=None):
@@ -552,6 +727,9 @@ class RmApiFS(fuse.Operations):
         # Number of files.  Some set to 0, others to large numbers.
         stats.f_files = stats.f_ffree = stats.f_favail = 10000
 
+        # Longest allowed name.  File managers refuse every name if this is 0.
+        stats.f_namemax = 255
+
         return stats
 
 
@@ -564,8 +742,9 @@ def parse_args():
     defaults = get_config('mount')
     mountpoint = defaults['mountpoint']
     parser = argparse.ArgumentParser()
-    parser.add_argument('mountpoint', type=str, help="Mount point of filesystem",
-                        default=mountpoint, nargs=('?' if mountpoint else None))  # None means one required
+    parser.add_argument('mountpoint', type=str, help="Mount point of filesystem "
+                        "(default: ~/remarkable)",
+                        default=mountpoint or '~/remarkable', nargs='?')
     parser.add_argument('-v', '--verbose', action='count', default=0,
                         help="Enable verbose output (-vv for even more verbosity)")
     parser.add_argument('-m', '--mode', type=FSMode, choices=list(FSMode),
@@ -574,8 +753,16 @@ def parse_args():
                         help="Write a default configurations file")
     parser.add_argument('--allow-other', dest='allow_other', action='store_true',
                         help="Enable the allow_other FUSE flag")
+    parser.add_argument('--no-tray', dest='tray', action='store_false',
+                        help="Don't show an icon in the system tray")
+    parser.add_argument('--no-notifications', dest='notifications', action='store_false',
+                        help="Don't show desktop notifications")
+    parser.add_argument('--autostart', choices=['on', 'off'],
+                        help="Start (or stop starting) RMfuse at login, then exit")
     parser.add_argument('--version', action='version', version=VERSION)
-    return parser.parse_args()
+    options = parser.parse_args()
+    options.mountpoint = os.path.expanduser(options.mountpoint)
+    return options
 
 def isconnected(timeout=5):
     # timeout is expressed in seconds
@@ -588,8 +775,67 @@ def isconnected(timeout=5):
             pass
     return False
 
+def set_autostart(options):
+    from . import service
+    try:
+        if options.autostart == 'on':
+            service.enable(options.mountpoint, options.mode)
+            print(f'RMfuse will mount {options.mountpoint} when you log in.')
+            print('To start it now:  systemctl --user start rmfuse')
+        else:
+            service.disable(stop=True)
+            print('RMfuse will no longer start at login.')
+    except (OSError, RuntimeError) as error:
+        print(f'Could not change autostart: {error}', file=sys.stderr)
+        return 1
+    return 0
+
+
+async def run_pyfuse3(fs, options):
+    from . import service
+    desktop = None
+    if options.tray or options.notifications:
+        try:
+            from .desktop import Actions, Desktop
+        except ImportError as error:
+            log.info(f'No desktop integration: {error}')
+        else:
+            def open_folder():
+                try:
+                    subprocess.Popen(['xdg-open', options.mountpoint],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     start_new_session=True)
+                except OSError as error:
+                    status.notify('RMfuse', f'Could not open the folder: {error}')
+
+            def set_mode(name):
+                fs.mode = FSMode[name]
+
+            def change_autostart(enable):
+                if enable:
+                    service.enable(options.mountpoint, options.mode)
+                else:
+                    service.disable()
+
+            actions = Actions(open_folder=open_folder, set_mode=set_mode,
+                              get_mode=lambda: str(fs.mode), refresh=fs.refresh,
+                              quit=fuse.terminate, get_autostart=service.is_enabled,
+                              set_autostart=change_autostart)
+            desktop = Desktop(actions, tray=options.tray,
+                              notifications=options.notifications)
+
+    async with trio.open_nursery() as nursery:
+        if desktop:
+            await nursery.start(desktop.run)
+        nursery.start_soon(fs.refresh)  # Load the file list straight away
+        await fuse.main()
+        nursery.cancel_scope.cancel()
+
+
 def main():
     options = parse_args()
+    if options.autostart:
+        return set_autostart(options)
     fs = RmApiFS(options.mode)
     fuse_options = set(fuse.default_options)
     fuse_options.add('fsname=rmfuse')
@@ -611,11 +857,14 @@ def main():
     logging.getLogger('httpcore').setLevel(logging.WARNING)
 
     if not isconnected():
-        log.error('rmfuse cannot get online')
-        return errno.EHOSTUNREACH
+        log.warning('Cannot reach the reMarkable Cloud directly; trying anyway')
     if not os.path.isdir(options.mountpoint):
-        log.error(f'{options.mountpoint} directory does not exist')
-        return errno.ENOTDIR
+        try:
+            os.mkdir(options.mountpoint)
+            log.info(f'Created {options.mountpoint}')
+        except OSError as error:
+            log.error(f'{options.mountpoint} directory does not exist ({error})')
+            return errno.ENOTDIR
     if os.path.ismount(options.mountpoint):
         log.error(f'{options.mountpoint} is a mount point already')
         return errno.EEXIST
@@ -630,7 +879,7 @@ def main():
     log.info(f'Mounting on {options.mountpoint}')
     try:
         if is_pyfuse3:
-            trio.run(fuse.main)
+            trio.run(run_pyfuse3, fs, options)
         else:
             fuse.main(workers=1)
     except KeyboardInterrupt:

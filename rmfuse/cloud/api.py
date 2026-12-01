@@ -14,6 +14,9 @@ to detect concurrent modifications.
 import base64
 import json
 import logging
+import os
+import shutil
+import subprocess
 import sys
 import textwrap
 import uuid
@@ -187,22 +190,59 @@ class Client:
                 log.error(f'{error}; a new one-time code is needed')
                 del self.config['devicetoken']
 
-        if not (sys.stdin.isatty() and sys.stdout.isatty()):
-            raise AuthError('Device is not registered and not on a TTY to prompt user')
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            ask = self._ask_code_terminal
+        elif graphical_prompt_available():
+            ask = self._ask_code_graphical
+        else:
+            raise AuthError('Device is not registered, and there is no terminal or '
+                            'desktop to ask for a one-time code.  Run rmfuse once in a '
+                            'terminal to register.')
 
-        print(textwrap.dedent(f"""
-            RMfuse needs to be registered with the reMarkable Cloud.  To do
-            this, please visit
-                {DEVICE_REGISTER_URL}
-            to get a one-time code.
+        problem = None
+        for _ in range(3):
+            code = await ask(problem)
+            if not code:
+                raise AuthError('No one-time code given')
+            try:
+                return await self.register_device(code)
+            except AuthError as error:
+                problem = f'That code did not work ({error}).  Codes can only be used once; please get a new one.'
+                log.error(problem)
+        raise AuthError('Could not register with the reMarkable Cloud')
 
-            (You may be prompted to log into your reMarkable account.  If
-            this happens, you may not be redirected to the one-time code page.
-            In this case, you may open the above link a second time to get the
-            code.)
-        """).strip())
-        code = await trio.to_thread.run_sync(input, '\nEnter the one-time code: ')
-        return await self.register_device(code)
+    async def _ask_code_terminal(self, problem=None):
+        if problem:
+            print(f'\n{problem}')
+        else:
+            print(textwrap.dedent(f"""
+                RMfuse needs to be registered with the reMarkable Cloud.  To do
+                this, please visit
+                    {DEVICE_REGISTER_URL}
+                to get a one-time code.
+
+                (You may be prompted to log into your reMarkable account.  If
+                this happens, you may not be redirected to the one-time code page.
+                In this case, you may open the above link a second time to get the
+                code.)
+            """).strip())
+        return await trio.to_thread.run_sync(input, '\nEnter the one-time code: ')
+
+    async def _ask_code_graphical(self, problem=None):
+        if problem is None:
+            # Open the page where the code is shown
+            try:
+                subprocess.Popen(['xdg-open', DEVICE_REGISTER_URL],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
+            except OSError:
+                pass
+        text = ((problem + '\n\n') if problem else '') + (
+            'RMfuse needs to be connected to your reMarkable account.\n\n'
+            f'Your browser should now show {DEVICE_REGISTER_URL}\n'
+            '(log in if asked, then open the page again).\n\n'
+            'Enter the one-time code shown there:')
+        return await trio.to_thread.run_sync(ask_graphically, text)
 
     async def renew_token(self):
         log.debug('Renewing user token')
@@ -286,6 +326,24 @@ class Client:
         self.check_response(resp, f'Uploading {filename}')
         if len(data) <= MAX_CACHED_BLOB:
             cache.set_blob(hash_, data)
+
+
+def graphical_prompt_available():
+    return bool((os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))
+                and (shutil.which('zenity') or shutil.which('kdialog')))
+
+
+def ask_graphically(text):
+    """Ask for a line of text in a small window; None if cancelled."""
+    if shutil.which('kdialog') and (os.environ.get('KDE_FULL_SESSION')
+                                    or not shutil.which('zenity')):
+        cmd = ['kdialog', '--title', 'RMfuse', '--inputbox', text]
+    else:
+        cmd = ['zenity', '--entry', '--title=RMfuse', f'--text={text}', '--width=420']
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
 
 
 _client = None

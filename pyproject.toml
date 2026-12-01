@@ -1,6 +1,6 @@
 [project]
 name = "rmfuse"
-version = "0.3.0"
+version = "0.4.0"
 description = "A FUSE filesystem for the reMarkable Cloud"
 authors = [{ name = "Robert Schroll", email = "rschroll@gmail.com" }]
 license = "MIT"
@@ -16,6 +16,8 @@ dependencies = [
     # Older reportlab releases, allowed by rmrl, do not build on current Python
     "reportlab (>=3.6.13,<4)",
     "trio (>=0.22)",
+    # Tray icon and notifications, over D-Bus
+    "jeepney (>=0.8)",
     # rmrl requires xdg < 6
     "xdg (>=5.0.1,<6)",
 ]

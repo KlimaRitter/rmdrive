@@ -1,0 +1,92 @@
+"""Tests through a real FUSE mount, as a file manager would use it."""
+
+import os
+import shutil
+import subprocess
+import threading
+import time
+
+import pytest
+
+pyfuse3 = pytest.importorskip('pyfuse3')
+pytestmark = pytest.mark.skipif(not os.path.exists('/dev/fuse') or not shutil.which('fusermount3'),
+                                reason='needs FUSE')
+
+import trio  # noqa: E402
+
+from rmfuse.cloud import api, cache, items  # noqa: E402
+from rmfuse.config import FSMode  # noqa: E402
+from rmfuse.fuse import RmApiFS  # noqa: E402
+
+from .fakecloud import FakeCloud  # noqa: E402
+
+
+@pytest.fixture
+def mounted(tmp_path, monkeypatch):
+    monkeypatch.setenv('RMFUSE_CACHE_FILE', str(tmp_path / 'cache.db'))
+    cache.reset()
+    cloud = FakeCloud()
+    cloud.install(tmp_path)
+    mnt = tmp_path / 'mnt'
+    mnt.mkdir()
+    fs = RmApiFS(FSMode.annot)
+    try:
+        pyfuse3.init(fs, str(mnt), set(pyfuse3.default_options))
+    except RuntimeError as error:
+        pytest.skip(f'Cannot mount: {error}')
+    thread = threading.Thread(target=lambda: trio.run(pyfuse3.main), daemon=True)
+    thread.start()
+    time.sleep(0.3)
+
+    def refresh():
+        trio.run(items.invalidate_cache)
+
+    yield cloud, mnt, refresh
+    subprocess.run(['fusermount3', '-u', str(mnt)])
+    thread.join(timeout=5)
+    pyfuse3.close(unmount=False)
+    api.set_client(None)
+    items.reset_tree()
+    cache.reset()
+
+
+def test_file_manager_basics(mounted, tmp_path):
+    cloud, mnt, refresh = mounted
+    folder = cloud.add_folder('Mathe')
+    cloud.add_pdf('Brüche 1/2', parent=folder)
+    cloud.add_pdf('Same', parent=folder)
+    cloud.add_pdf('Same', parent=folder)
+    cloud.add_pdf('Already.pdf', parent=folder)
+    cloud.add_folder('.Trash-1000')  # Left over from an old file manager
+    refresh()
+
+    assert sorted(os.listdir(mnt)) == ['.mode', '.trash', 'Mathe']
+    assert sorted(os.listdir(mnt / 'Mathe')) == [
+        'Already.pdf', 'Brüche 1∕2.pdf', 'Same (2).pdf', 'Same.pdf']
+    assert os.statvfs(mnt).f_namemax == 255  # GNOME needs this to create folders
+
+    # Upload, including the chmod that cp does straight after closing
+    src = tmp_path / 'in.pdf'
+    src.write_bytes(b'%PDF-1.4 new')
+    shutil.copy(src, mnt / 'Mathe' / 'New.pdf')
+    os.mkdir(mnt / 'Mathe' / 'Sub')
+    with pytest.raises(PermissionError):
+        open(mnt / 'notes.txt', 'w')
+    names = sorted(m['visibleName'] for m, _ in cloud.tree().values())
+    assert 'New' in names and 'Sub' in names
+
+
+@pytest.mark.skipif(not shutil.which('gio'), reason='needs gio')
+def test_desktop_trash_moves_to_remarkable_trash(mounted):
+    cloud, mnt, refresh = mounted
+    cloud.add_pdf('Doc')
+    cloud.add_folder('Folder')
+    refresh()
+    for name in ('Doc.pdf', 'Folder'):
+        result = subprocess.run(['gio', 'trash', str(mnt / name)],
+                                capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+    assert sorted(os.listdir(mnt)) == ['.mode', '.trash']
+    trashed = sorted(m['visibleName'] for m, _ in cloud.tree().values()
+                     if m['parent'] == 'trash')
+    assert trashed == ['Doc', 'Folder']
