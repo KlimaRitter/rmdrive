@@ -253,8 +253,11 @@ from clients.)
 
 EPUB and PDF files may be copied into the filesystem, and new directories
 can be created.  These changes are uploaded to the reMarkable Cloud.
-Copying other types of files into the RMfuse filesystem will fail silently
-(unfortunately).  File extensions are ignored by RMfuse, and thus may
+Whole reMarkable documents, with their handwriting, can be copied in too:
+either a `.zip` from RMfuse's `raw` mode (from this or another account), or an
+`.rmdoc` exported by reMarkable's own apps.  They get a new ID, and take their
+name and folder from where they are copied to.  Copying other types of files
+into the RMfuse filesystem is refused.  File extensions are ignored by RMfuse, and thus may
 change when files are uploaded.  For instance, if `book.epub` is uploaded
 and RMFuse is in `annot` mode, it will show up in the filesystem as
 `book.pdf`.

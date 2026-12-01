@@ -76,6 +76,20 @@ def test_file_manager_basics(mounted, tmp_path):
     assert 'New' in names and 'Sub' in names
 
 
+def test_copy_raw_document_between_folders(mounted, tmp_path):
+    cloud, mnt, refresh = mounted
+    cloud.add_pdf('Notes', data=b'%PDF-1.4 notes', extra={'{ID}/p.rm': b'page data'})
+    cloud.add_folder('Copies')
+    refresh()
+    (mnt / '.mode').write_text('raw')
+    shutil.copy(mnt / 'Notes.zip', tmp_path / 'Notes.rmdoc')
+    shutil.copy(tmp_path / 'Notes.rmdoc', mnt / 'Copies' / 'Notes again.rmdoc')
+    (mnt / '.mode').write_text('annot')
+    _, meta, files = cloud.by_name('Notes again')
+    assert sorted(f.split('.', 1)[-1] if '/' not in f else 'page' for f in files) == \
+        ['content', 'metadata', 'page', 'pdf']
+
+
 @pytest.mark.skipif(not shutil.which('gio'), reason='needs gio')
 def test_desktop_trash_moves_to_remarkable_trash(mounted):
     cloud, mnt, refresh = mounted

@@ -519,13 +519,13 @@ class RmApiFS(fuse.Operations):
         basename, _, ext = name.decode('utf-8').replace('\u2215', '/').rpartition('.')
         if not basename:
             basename, ext = ext, ''
-        if ext and ext.lower() not in ('pdf', 'epub'):
+        if ext and ext.lower() not in ('pdf', 'epub', 'zip', 'rmdoc'):
             # Refuse straight away, so the copy fails visibly
             log.warning(f'Refusing to create {name}: only PDF and EPUB files can be uploaded')
             if not name.startswith(b'.'):
                 status.notify(f'Cannot upload {name.decode("utf-8", "replace")}',
-                              'Only PDF and EPUB files can be uploaded to the reMarkable.',
-                              key=f'refuse {name}')
+                              'Only PDF, EPUB and reMarkable document (.rmdoc or raw '
+                              '.zip) files can be uploaded.', key=f'refuse {name}')
             raise fuse.FUSEError(errno.EPERM)
         if not ext:
             log.warning(f'Trying to create file {name}.  '
@@ -572,6 +572,8 @@ class RmApiFS(fuse.Operations):
             type_ = FileType.pdf
         elif b'mimetypeapplication/epub+zip' in data[:100]:
             type_ = FileType.epub
+        elif data.startswith(b'PK'):
+            return await self._import_raw(fh, document, data)
         else:
             log.error(f'Error: Not a PDF or EPUB file (file was {document.name})')
             status.notify(f'Upload failed: {document.name}',
@@ -590,6 +592,25 @@ class RmApiFS(fuse.Operations):
             self.uploading.pop(fh, None)
         status.notify(f'Uploaded {document.name}', 'It will appear on your reMarkable '
                       'the next time it syncs.')
+
+    async def _import_raw(self, fh, document, data):
+        self.uploading[fh] = document
+        try:
+            with status.busy(f'Uploading {document.name}'):
+                await document.import_raw(data)
+        except ValueError as error:
+            log.error(f'Cannot import {document.name}: {error}')
+            status.notify(f'Upload failed: {document.name}',
+                          f'This zip is not a reMarkable document ({error}).', urgent=True)
+            raise fuse.FUSEError(errno.EIO)
+        except ApiError as error:
+            log.error(f'API Error: {error}')
+            status.notify(f'Upload failed: {document.name}', str(error), urgent=True)
+            raise fuse.FUSEError(errno.EREMOTEIO)
+        finally:
+            self.uploading.pop(fh, None)
+        status.notify(f'Uploaded {document.name}', 'With its handwriting.  It will appear on '
+                      'your reMarkable the next time it syncs.')
 
     @async_op
     async def rename(self, p_inode_old, name_old, p_inode_new, name_new, flags, ctx=None):

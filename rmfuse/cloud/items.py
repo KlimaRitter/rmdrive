@@ -466,6 +466,39 @@ class Document(Item):
                 f'{self.id}.{type_}': new_contents.read(),
             })
 
+    async def import_raw(self, data: bytes):
+        """Upload a whole document from a zip of its files (as shown in raw
+        mode, or a .rmdoc exported by reMarkable's apps), handwriting and
+        all.  The files are renamed to this document's ID, and the name and
+        folder are this document's."""
+        files = read_raw_document(data)
+        old_id = files.pop(None)
+        renamed = {}
+        for name, contents in files.items():
+            renamed[self.id + name[len(old_id):]] = contents
+
+        meta_name = f'{self.id}.metadata'
+        metadata = {}
+        if meta_name in renamed:
+            try:
+                metadata = json.loads(renamed[meta_name])
+            except ValueError:
+                metadata = {}
+        if metadata.get('type', DOCUMENT) != DOCUMENT:
+            raise ValueError('only documents can be imported, not folders')
+        for key in ('deleted', 'metadatamodified', 'modified'):
+            metadata.pop(key, None)
+        metadata.update({
+            'visibleName': self.name,
+            'parent': self.parent,
+            'type': DOCUMENT,
+            'lastModified': metadata.get('lastModified') or to_ms(now()),
+        })
+        self.metadata.update(metadata)
+        renamed[meta_name] = self._metadata_bytes()
+        async with self._lock:
+            await self._commit_files(renamed)
+
     async def annotated(self, **render_kw):
         try:
             from .. import compat  # noqa: F401  (lets rmrl import on new setuptools)
@@ -528,6 +561,31 @@ class Document(Item):
         if size is not None:
             return size
         return await self.size()
+
+
+def read_raw_document(data: bytes):
+    """Read a zip of a document's files.  Returns {file name: contents},
+    plus the document's ID under the key None.  Raises ValueError if this
+    isn't a reMarkable document."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise ValueError('not a zip file')
+    names = [n for n in zf.namelist() if not n.endswith('/')]
+    contents = [n for n in names if n.endswith('.content') and '/' not in n]
+    if len(contents) != 1:
+        raise ValueError('not a reMarkable document (no .content file)')
+    doc_id = contents[0][:-len('.content')]
+    files = {}
+    for name in names:
+        if not (name.startswith(doc_id + '.') or name.startswith(doc_id + '/')):
+            log.debug(f'Skipping {name} in imported document')
+            continue
+        if '..' in name.split('/'):
+            raise ValueError(f'unsafe file name {name!r}')
+        files[name] = zf.read(name)
+    files[None] = doc_id
+    return files
 
 
 class MemorySource:

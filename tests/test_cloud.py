@@ -377,3 +377,44 @@ def test_menu_entry(tmp_path, monkeypatch):
     assert service.icon_path().read_text().startswith('<svg')
     service.remove_menu_entry()
     assert not entry.exists() and not service.icon_path().exists()
+
+
+def test_import_raw_roundtrip(cloud):
+    folder_id = cloud.add_folder('Elsewhere')
+    src_id = cloud.add_pdf('Marked', data=b'%PDF-1.4 base', extra={
+        '{ID}/p1.rm': v6page([v6line([(0, 0), (10, 10)])]),
+        '{ID}.pagedata': b'Blank\n'})
+
+    async def main():
+        src = await Item.get_by_id(src_id)
+        raw = (await src.raw()).getvalue()
+        copy = Document.new('Marked copy', folder_id)
+        await copy.import_raw(raw)
+        return copy.id
+    new_id = run(main)
+
+    assert new_id != src_id
+    _, src_meta, src_files = cloud.by_name('Marked')
+    found_id, meta, files = cloud.by_name('Marked copy')
+    assert found_id == new_id
+    assert meta['parent'] == folder_id and meta['type'] == 'DocumentType'
+    # Every file came along, renamed to the new ID
+    assert sorted(f.replace(new_id, 'ID') for f in files) == \
+        sorted(f.replace(src_id, 'ID') for f in src_files)
+    assert files[f'{new_id}/p1.rm'] == src_files[f'{src_id}/p1.rm']
+    assert files[f'{new_id}.pdf'] == b'%PDF-1.4 base'
+
+
+@pytest.mark.parametrize('contents', [b'not a zip', None])
+def test_import_raw_rejects_non_documents(cloud, contents):
+    if contents is None:  # A zip, but not of a reMarkable document
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as zf:
+            zf.writestr('readme.txt', 'hello')
+        contents = buf.getvalue()
+
+    async def main():
+        with pytest.raises(ValueError):
+            await Document.new('Bad', ROOT_ID).import_raw(contents)
+    run(main)
+    assert cloud.tree() == {}
