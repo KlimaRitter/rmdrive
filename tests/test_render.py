@@ -129,9 +129,9 @@ def test_pdf_annotations_use_screen_resolution(monkeypatch):
     drawn = []
     original = render._draw_page
 
-    def spy(c, content, page_w, page_h, scale, *args):
+    def spy(c, content, page_w, page_h, scale, *args, **kw):
         drawn.append((page_w, page_h, scale))
-        return original(c, content, page_w, page_h, scale, *args)
+        return original(c, content, page_w, page_h, scale, *args, **kw)
     monkeypatch.setattr(render, '_draw_page', spy)
     for size in ((595, 842), (842, 595)):
         base = make_pdf(1, size=size)
@@ -270,3 +270,23 @@ def test_highlighter_stays_under_ink():
     assert max(pixel(centre, 400)) < 80          # Ink under the highlighter: still dark
     assert pixel(centre + 150, 400)[2] < 200     # Highlighted paper: yellow
     assert min(pixel(centre + 150, 400)[:2]) > 200
+
+
+def test_highlighters_on_pdf_keep_text_readable():
+    """On PDF pages, a highlighter tints the printed text rather than hiding it."""
+    pymupdf = pytest.importorskip('pymupdf')
+    from rmscene import scene_items as si
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(595, 842))
+    c.rect(0, 842 - 130, 595, 20, stroke=0, fill=1)  # A black bar, like a line of text
+    c.save()
+    marker = si.Line(color=si.PenColor.YELLOW, tool=si.Pen.HIGHLIGHTER_2,
+                     thickness_scale=2.0, starting_length=0.0,
+                     points=[si.Point(x, 380, 10, 0, 200, 120) for x in (-300, 300)])
+    files = {f'{DOC}.content': json.dumps({'cPages': {'pages': [
+        {'id': 'a', 'redir': {'value': 0}}]}}).encode(),
+        f'{DOC}.pdf': buf.getvalue(), f'{DOC}/a.rm': page([marker])}
+    pdf = render.render(DOC, files).getvalue()
+    pix = pymupdf.open(stream=pdf, filetype='pdf')[0].get_pixmap(dpi=72)
+    i = (int(842 - 120) * 0 + 120 * pix.width + 297) * pix.n
+    assert max(pix.samples[i:i + 3]) < 80   # The "text" under the highlighter is still dark

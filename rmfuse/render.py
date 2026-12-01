@@ -58,7 +58,7 @@ PALETTE = {
     6: (78, 105, 201),     # blue
     7: (179, 62, 57),      # red
     8: (125, 125, 125),    # gray overlap
-    9: (255, 237, 117),    # highlight (real colour is in color_rgba)
+    9: (255, 232, 110),    # highlight (real colour is in color_rgba)
     10: (161, 216, 125),   # green 2
     11: (139, 208, 229),   # cyan
     12: (183, 130, 205),   # magenta
@@ -337,10 +337,21 @@ def stroke_segments(stroke: Stroke):
 
 # Drawing ------------------------------------------------------------------------
 
-def _draw_strokes(c, strokes):
+def _marker_alpha(stroke, on_pdf):
+    """How opaque a highlighter or shader stroke is."""
+    if stroke.tool in HIGHLIGHTER:
+        return 0.9 if on_pdf else 1.0
+    return 0.35 if on_pdf else 0.5
+
+
+def _draw_strokes(c, strokes, on_pdf=None):
+    """Draw strokes.  With `on_pdf` set (True or False), they are
+    highlighters or shaders, drawn with marker opacity."""
     for stroke in strokes:
         c.setLineCap(2 if stroke.tool in HIGHLIGHTER else 1)
         for points, width, rgb, alpha in stroke_segments(stroke):
+            if on_pdf is not None:
+                alpha = _marker_alpha(stroke, on_pdf)
             c.setStrokeColorRGB(*(v / 255 for v in rgb))
             c.setStrokeAlpha(alpha)
             c.setLineWidth(width)
@@ -354,7 +365,7 @@ def _draw_strokes(c, strokes):
 
 
 def _draw_page(c, content: PageContent, page_w, page_h, scale, template=None,
-               template_alpha=0.3):
+               template_alpha=0.3, on_pdf=False):
     """Draw `content` on a reportlab canvas page of page_w x page_h points,
     where `scale` is points per screen pixel, over page template `template`."""
     c.saveState()
@@ -366,21 +377,24 @@ def _draw_page(c, content: PageContent, page_w, page_h, scale, template=None,
     c.setLineCap(1)
     c.setLineJoin(1)
 
-    # Highlighters and shaders sit under the ink, as on the tablet: draw them
-    # first, and multiply them with the page so they tint the paper but
-    # leave ink and text as dark as they are.
+    # Highlighters and shaders sit under the ink, as on the tablet, so they
+    # are drawn first, in the order they were made.  On notebook pages,
+    # highlighters are solid colours and shaders see-through, as on the
+    # tablet.  On PDF pages, they are multiplied with the page, so the
+    # printed text under them stays readable.
     markers = [s for s in content.strokes if s.tool in HIGHLIGHTER + SHADER]
     pens = [s for s in content.strokes if s.tool not in HIGHLIGHTER + SHADER]
 
-    c.setBlendMode('Multiply')
+    if on_pdf:
+        c.setBlendMode('Multiply')
     for h in content.highlights:
         rgb = tuple(h.rgba[:3]) if h.rgba else PALETTE.get(h.color, PALETTE[9])
         c.setFillColorRGB(*(v / 255 for v in rgb))
-        c.setFillAlpha(HIGHLIGHT_ALPHA)
+        c.setFillAlpha(HIGHLIGHT_ALPHA if on_pdf else 0.5)
         for x, y, w, hh in h.rects:
             c.rect(x, y, w, hh, stroke=0, fill=1)
     c.setFillAlpha(1)
-    _draw_strokes(c, markers)
+    _draw_strokes(c, markers, on_pdf=bool(on_pdf))
     c.setBlendMode('Normal')
     _draw_strokes(c, pens)
     c.setStrokeAlpha(1)
@@ -489,7 +503,7 @@ def render(doc_id: str, files: Dict[str, bytes], progress_cb=None,
         template = page_templates.get(page_id) if index is None else None
         if page_content is not None or template:
             _draw_page(c, page_content or PageContent([], [], []), page_w, page_h, scale,
-                       template, template_alpha)
+                       template, template_alpha, on_pdf=index is not None)
         c.showPage()
         plan.append((index, n_overlay))
         n_overlay += 1
