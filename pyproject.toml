@@ -5,12 +5,14 @@ description = "A FUSE filesystem for the reMarkable Cloud"
 authors = [{ name = "Robert Schroll", email = "rschroll@gmail.com" }]
 license = "MIT"
 readme = "README.md"
-requires-python = ">=3.9,<4"
+requires-python = ">=3.10,<4"
 dependencies = [
     "bidict (>=0.21.2)",
     "crc32c (>=2.3)",
     "httpx (>=0.24)",
     "rmrl (>=0.2.1,<0.3)",
+    # Reads pages written by reMarkable software 3.0 and later
+    "rmscene (>=0.7)",
     # Older reportlab releases, allowed by rmrl, do not build on current Python
     "reportlab (>=3.6.13,<4)",
     "trio (>=0.22)",

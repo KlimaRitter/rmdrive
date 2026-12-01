@@ -69,7 +69,7 @@ elif command -v dnf >/dev/null; then
         python3 python3-devel curl
 else
     fail "unsupported system: install FUSE 3 (with headers), a C compiler, pkg-config,
-git and Python 3.9+ yourself, then run this script again"
+git and Python 3.10+ yourself, then run this script again"
 fi
 
 PYTHON="$(command -v python3 || command -v python || true)"
@@ -115,7 +115,7 @@ build_with_uv() {
         "$uv" pip install --quiet --python "$DIR/venv/bin/python" "$DIR/src[pyfuse3]"
 }
 
-if "$PYTHON" -c 'import sys; sys.exit(not (3, 9) <= sys.version_info[:2] <= (3, 11))'; then
+if "$PYTHON" -c 'import sys; sys.exit(not (3, 10) <= sys.version_info[:2] <= (3, 11))'; then
     step "Building RMfuse with $("$PYTHON" --version)"
     if ! build_with_system_python; then
         step "That did not work; trying again with Python $FALLBACK_PYTHON"

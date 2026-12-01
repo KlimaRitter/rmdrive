@@ -8,7 +8,7 @@ using the same tools you use on your local system.
 
 ## Installation
 
-RMfuse requires Python 3.9 or later.  It also requires either FUSE3 and
+RMfuse requires Python 3.10 or later.  It also requires either FUSE3 and
 the [pyfuse3 library](https://github.com/libfuse/pyfuse3), or FUSE2 and
 the [llfuse library](https://github.com/python-llfuse/python-llfuse).
 These can be installed from pip with RMfuse, or installed separately
@@ -263,10 +263,10 @@ too late for FUSE to pass the error back to the caller.  RMfuse may be
 able to throw an error earlier, based on the first bytes it receives;
 this will be investigated in the future.
 
-- Annotations made with reMarkable software 3.0 or later use a new file
-format that rmrl cannot yet render.  In `annot` mode, PDFs and EPUBs with
-such annotations are shown without them, and notebooks in this format
-cannot be read (use `orig` or `raw` mode to get the underlying files).
+- Annotations made with reMarkable software 3.0 or later are drawn by
+RMfuse's own renderer.  Page templates (lines, grids) are not drawn, and
+annotations on PDFs are placed as if the page filled the width of the
+screen, so they may be offset if you zoomed in on the tablet.
 
 - RMfuse caches open files in memory.  This is bad for large files (too
 much memory used) and small files (we could cache several files).  A more

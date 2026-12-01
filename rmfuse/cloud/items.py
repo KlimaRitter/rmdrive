@@ -478,16 +478,26 @@ class Document(Item):
         contents = await self._download_files()
         source = MemorySource(self.id, contents)
 
-        new_format = [name for name, data in contents.items()
-                      if name.endswith('.rm') and data.startswith(RM_HEADER)
-                      and not data[len(RM_HEADER):].lstrip().startswith((b'3', b'5'))]
-        if new_format:
-            if f'{self.id}.pdf' in contents:
-                log.warning(f'{self} has annotations in a format that cannot yet be '
-                            'rendered; showing it without annotations')
-                return io.BytesIO(contents[f'{self.id}.pdf'])
-            raise RenderError(f'{self} has annotations in a format that cannot yet be '
-                              'rendered (written by reMarkable software 3.0 or later)')
+        from .. import render as v6
+        if v6.needs_new_renderer(self.id, contents):
+            # Written by reMarkable software 3.0 or later
+            progress = render_kw['progress_cb']
+
+            def render_func():
+                return v6.render(self.id, contents, progress)
+
+            try:
+                output = await trio.to_thread.run_sync(render_func)
+            except Exception as error:
+                if f'{self.id}.pdf' in contents:
+                    log.error(f'Failed to render annotations of {self} ({error}); '
+                              'showing it without them')
+                    return io.BytesIO(contents[f'{self.id}.pdf'])
+                raise RenderError(f'Failed to render {self}: {error}') from error
+            output.seek(0, 2)
+            cache.set_property(self.hash, 'annotated_size', output.tell())
+            output.seek(0)
+            return output
 
         def render_func():
             return render(source, **render_kw)

@@ -12,6 +12,7 @@ from rmfuse.cloud.index import Entry, format_index, index_hash, parse_index
 from rmfuse.cloud.items import Document, Folder, Item, invalidate_cache
 
 from .fakecloud import FakeCloud
+from .v6pages import line as v6line, page as v6page
 
 V6_PAGE = b'reMarkable .lines file, version=6          ' + b'\0' * 20
 V5_EMPTY_PAGE = (b'reMarkable .lines file, version=5          '
@@ -275,9 +276,10 @@ def test_annotated_unannotated_pdf_passthrough(cloud):
     run(main)
 
 
-def test_annotated_new_format_pdf_falls_back(cloud):
+def test_annotated_bad_pdf_falls_back(cloud):
+    # The base "PDF" here is not readable, so annotations can't be added
     pdf_id = cloud.add_pdf('Marked', data=b'%PDF-1.4 base',
-                           extra={'{ID}/p1.rm': V6_PAGE})
+                           extra={'{ID}/p1.rm': v6page([v6line([(0, 0), (10, 10)])])})
 
     async def main():
         doc = await Item.get_by_id(pdf_id)
@@ -285,15 +287,16 @@ def test_annotated_new_format_pdf_falls_back(cloud):
     run(main)
 
 
-def test_annotated_new_format_notebook_errors(cloud):
+def test_annotated_new_format_notebook_renders(cloud):
     nb_id = cloud.add_item('Notes', 'DocumentType',
                            files={'{ID}.content': b'{"cPages": {"pages": [{"id": "p1"}]}}',
-                                  '{ID}/p1.rm': V6_PAGE})
+                                  '{ID}/p1.rm': v6page([v6line([(0, 0), (100, 100)])])})
 
     async def main():
         doc = await Item.get_by_id(nb_id)
-        with pytest.raises(RenderError):
-            await doc.annotated()
+        data = (await doc.annotated()).read()
+        assert data.startswith(b'%PDF')
+        assert await doc.annotated_size() == len(data)
     run(main)
 
 
