@@ -1,35 +1,50 @@
-[tool.poetry]
+[project]
 name = "rmfuse"
-version = "0.2.3"
-description = ""
-authors = ["Robert Schroll <rschroll@gmail.com>"]
+version = "0.4.0"
+description = "A FUSE filesystem for the reMarkable Cloud"
+authors = [{ name = "Robert Schroll", email = "rschroll@gmail.com" }]
 license = "MIT"
-repository = "https://github.com/rschroll/rmfuse"
 readme = "README.md"
+requires-python = ">=3.10,<4"
+dependencies = [
+    "bidict (>=0.21.2)",
+    "crc32c (>=2.3)",
+    "httpx (>=0.24)",
+    "rmrl (>=0.2.1,<0.3)",
+    # Reads pages written by reMarkable software 3.0 and later
+    "rmscene (>=0.7)",
+    # Older reportlab releases, allowed by rmrl, do not build on current Python
+    "reportlab (>=3.6.13,<4)",
+    "trio (>=0.22)",
+    # Tray icon and notifications, over D-Bus
+    "jeepney (>=0.8)",
+    # rmrl requires xdg < 6
+    "xdg (>=5.0.1,<6)",
+]
 
-[tool.poetry.dependencies]
-python = "^3.7"
-bidict = "^0.21.2"
-rmrl = "^0.2.1"
-rmcl = "^0.4.2"
-
+[project.optional-dependencies]
 # Need one of the following
-pyfuse3 = { version = "^3.2.0", optional = true }
-llfuse = { version = "^1.4.1", optional = true }
-xdg = "^5.0.1"
+pyfuse3 = ["pyfuse3 (>=3.2.0)"]
+llfuse = ["llfuse (>=1.4.1)"]
 
-[tool.poetry.dev-dependencies]
-ipython = "^7.20.0"
-jedi = "0.17.2"
-pylint = "^2.6.0"
+[project.urls]
+repository = "https://github.com/KlimaRitter/rmfuse"
+original = "https://github.com/rschroll/rmfuse"
 
-[tool.poetry.extras]
-pyfuse3 = ["pyfuse3"]
-llfuse = ["llfuse"]
-
-[tool.poetry.scripts]
+[project.scripts]
 rmfuse = "rmfuse.fuse:main"
 
+[tool.poetry]
+packages = [{ include = "rmfuse" }]
+
+[tool.poetry.group.dev.dependencies]
+pytest = ">=7"
+pylint = ">=2.6"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::SyntaxWarning", "ignore::DeprecationWarning"]
+
 [build-system]
-requires = ["poetry-core>=1.0.0"]
+requires = ["poetry-core>=2.0.0"]
 build-backend = "poetry.core.masonry.api"

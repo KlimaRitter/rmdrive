@@ -1,0 +1,20 @@
+# This file is part of RMfuse and is distributed under the MIT license.
+
+"""Logging this computer out of the reMarkable Cloud."""
+
+from . import api, cache, items
+from .config import forget_login
+
+REMINDER = ('This computer stays listed among your devices on my.remarkable.com '
+            'until you remove it there.')
+
+
+def logout():
+    """Forget the login and the cached file list.  Returns the files removed."""
+    removed = forget_login()
+    cached = cache.clear()
+    if cached:
+        removed.append(cached)
+    api.set_client(None)
+    items.reset_tree()
+    return removed

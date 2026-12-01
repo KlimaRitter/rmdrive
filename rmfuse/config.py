@@ -10,7 +10,13 @@ import sys
 
 from xdg import xdg_config_home
 
-from rmrl import render
+import warnings
+
+from . import compat  # noqa: F401  (must precede rmrl)
+with warnings.catch_warnings():
+    # rmrl's dependency pdfrw has old-style string escapes
+    warnings.simplefilter('ignore', SyntaxWarning)
+    from rmrl import render
 
 log = logging.getLogger(__name__)
 CONFIG_FILE = xdg_config_home() / 'rmfuse' / 'config.ini'

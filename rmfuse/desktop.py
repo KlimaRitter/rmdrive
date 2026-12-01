@@ -1,0 +1,388 @@
+# This file is part of RMfuse and is distributed under the MIT license.
+
+"""Tray icon and desktop notifications, over D-Bus.
+
+The tray icon follows the StatusNotifierItem specification (what libappindicator
+uses), with its menu exported through com.canonical.dbusmenu.  It shows in
+KDE Plasma, XFCE, Cinnamon, LXQt and others, and in GNOME with the
+"AppIndicator and KStatusNotifierItem Support" extension.  Notifications use
+org.freedesktop.Notifications.
+
+Everything is done with jeepney in the filesystem's trio loop, so there is
+nothing to compile and no GUI toolkit to install.
+"""
+
+import logging
+import os
+from pathlib import Path
+
+import trio
+from jeepney import (DBusAddress, MatchRule, MessageType, new_error, new_method_call,
+                     new_method_return, new_signal)
+from jeepney.bus_messages import message_bus
+from jeepney.io.trio import open_dbus_router
+
+from .status import BUSY, ERROR, OK, STARTING, status
+
+log = logging.getLogger(__name__)
+
+ICON_DIR = Path(__file__).parent / 'icons'
+ITEM_PATH = '/StatusNotifierItem'
+MENU_PATH = '/MenuBar'
+ITEM_IFACE = 'org.kde.StatusNotifierItem'
+MENU_IFACE = 'com.canonical.dbusmenu'
+PROPS_IFACE = 'org.freedesktop.DBus.Properties'
+INTROSPECT_IFACE = 'org.freedesktop.DBus.Introspectable'
+WATCHER = DBusAddress('/StatusNotifierWatcher', bus_name='org.kde.StatusNotifierWatcher',
+                      interface='org.kde.StatusNotifierWatcher')
+NOTIFICATIONS = DBusAddress('/org/freedesktop/Notifications',
+                            bus_name='org.freedesktop.Notifications',
+                            interface='org.freedesktop.Notifications')
+
+ICONS = {STARTING: 'rmfuse-starting', OK: 'rmfuse-ok', BUSY: 'rmfuse-busy',
+         ERROR: 'rmfuse-error'}
+MODES = [('annot', 'With annotations'), ('orig', 'Original files'),
+         ('raw', 'Raw (zip)'), ('meta', 'Metadata')]
+
+ITEM_XML = f'''<node>
+ <interface name="{ITEM_IFACE}">
+  <property name="Category" type="s" access="read"/>
+  <property name="Id" type="s" access="read"/>
+  <property name="Title" type="s" access="read"/>
+  <property name="Status" type="s" access="read"/>
+  <property name="IconName" type="s" access="read"/>
+  <property name="IconThemePath" type="s" access="read"/>
+  <property name="AttentionIconName" type="s" access="read"/>
+  <property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
+  <property name="ItemIsMenu" type="b" access="read"/>
+  <property name="Menu" type="o" access="read"/>
+  <method name="Activate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+  <method name="SecondaryActivate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+  <method name="ContextMenu"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+  <method name="Scroll"><arg type="i" direction="in"/><arg type="s" direction="in"/></method>
+  <signal name="NewIcon"/><signal name="NewToolTip"/><signal name="NewTitle"/>
+  <signal name="NewStatus"><arg type="s"/></signal>
+ </interface>
+</node>'''
+
+MENU_XML = f'''<node>
+ <interface name="{MENU_IFACE}">
+  <property name="Version" type="u" access="read"/>
+  <property name="TextDirection" type="s" access="read"/>
+  <property name="Status" type="s" access="read"/>
+  <property name="IconThemePath" type="as" access="read"/>
+  <method name="GetLayout"><arg type="i" direction="in"/><arg type="i" direction="in"/>
+   <arg type="as" direction="in"/><arg type="u" direction="out"/>
+   <arg type="(ia{{sv}}av)" direction="out"/></method>
+  <method name="GetGroupProperties"><arg type="ai" direction="in"/>
+   <arg type="as" direction="in"/><arg type="a(ia{{sv}})" direction="out"/></method>
+  <method name="GetProperty"><arg type="i" direction="in"/><arg type="s" direction="in"/>
+   <arg type="v" direction="out"/></method>
+  <method name="Event"><arg type="i" direction="in"/><arg type="s" direction="in"/>
+   <arg type="v" direction="in"/><arg type="u" direction="in"/></method>
+  <method name="EventGroup"><arg type="a(isvu)" direction="in"/>
+   <arg type="ai" direction="out"/></method>
+  <method name="AboutToShow"><arg type="i" direction="in"/><arg type="b" direction="out"/></method>
+  <method name="AboutToShowGroup"><arg type="ai" direction="in"/>
+   <arg type="ai" direction="out"/><arg type="ai" direction="out"/></method>
+  <signal name="LayoutUpdated"><arg type="u"/><arg type="i"/></signal>
+  <signal name="ItemsPropertiesUpdated"><arg type="a(ia{{sv}})"/><arg type="a(ias)"/></signal>
+ </interface>
+</node>'''
+
+
+class Actions:
+    """What the tray menu can do; supplied by the filesystem."""
+
+    def __init__(self, open_folder, set_mode, get_mode, refresh, quit,
+                 get_autostart=None, set_autostart=None, logout=None):
+        self.open_folder = open_folder
+        self.set_mode = set_mode
+        self.get_mode = get_mode
+        self.refresh = refresh
+        self.quit = quit
+        self.get_autostart = get_autostart
+        self.set_autostart = set_autostart
+        self.logout = logout
+
+
+class Desktop:
+
+    def __init__(self, actions, tray=True, notifications=True):
+        self.actions = actions
+        self.tray = tray
+        self.notifications = notifications
+        self.router = None
+        self.bus_name = f'org.kde.StatusNotifierItem-{os.getpid()}-1'
+        self.revision = 1
+        self._changed = trio.Event()
+        self._notify_send, self._notify_recv = trio.open_memory_channel(32)
+        self._registered = False
+
+    # Running ------------------------------------------------------------------
+
+    async def run(self, task_status=trio.TASK_STATUS_IGNORED):
+        try:
+            async with open_dbus_router(bus='SESSION') as router:
+                self.router = router
+                async with trio.open_nursery() as nursery:
+                    self._nursery = nursery
+                    if self.notifications:
+                        status.notifiers.append(self._queue_notification)
+                        nursery.start_soon(self._send_notifications)
+                    if self.tray:
+                        await self._start_tray(nursery)
+                    task_status.started()
+                    await trio.sleep_forever()
+        except (OSError, KeyError, ValueError) as error:
+            # No session bus: running outside a desktop session
+            log.info(f'No desktop integration ({error})')
+            task_status.started()
+        finally:
+            if self._queue_notification in status.notifiers:
+                status.notifiers.remove(self._queue_notification)
+            if self._on_status in status.listeners:
+                status.listeners.remove(self._on_status)
+
+    async def _start_tray(self, nursery):
+        await self.router.send_and_get_reply(message_bus.RequestName(self.bus_name))
+        nursery.start_soon(self._serve, self._filter(MatchRule(type='method_call'), 64))
+        status.listeners.append(self._on_status)
+        nursery.start_soon(self._emit_changes)
+        nursery.start_soon(self._keep_registered)
+
+    def _filter(self, rule, bufsize):
+        # The filter is left in place until the connection closes: removing
+        # filters while jeepney's router shuts down can make it fail.
+        send, receive = trio.open_memory_channel(bufsize)
+        self.router.filter(rule, channel=send)
+        return receive
+
+    async def _keep_registered(self):
+        """Register with the tray host, now and whenever one (re)appears."""
+        rule = MatchRule(type='signal', sender='org.freedesktop.DBus',
+                         interface='org.freedesktop.DBus', member='NameOwnerChanged',
+                         path='/org/freedesktop/DBus')
+        rule.add_arg_condition(0, WATCHER.bus_name)
+        await self.router.send_and_get_reply(message_bus.AddMatch(rule))
+        owners = self._filter(rule, 4)
+        await self._register()
+        async for msg in owners:
+            if msg.body[2]:  # A new owner
+                await self._register()
+
+    async def _register(self):
+        reply = await self.router.send_and_get_reply(
+            new_method_call(WATCHER, 'RegisterStatusNotifierItem', 's', (self.bus_name,)))
+        if reply.header.message_type == MessageType.error:
+            if not self._registered:
+                log.warning('No system tray found.  On GNOME, install the '
+                            '"AppIndicator and KStatusNotifierItem Support" extension.')
+        else:
+            self._registered = True
+            log.info('Tray icon registered')
+
+    # Notifications ------------------------------------------------------------
+
+    def _queue_notification(self, title, body, urgent):
+        try:
+            self._notify_send.send_nowait((title, body, urgent))
+        except trio.WouldBlock:
+            pass
+
+    async def _send_notifications(self):
+        async for title, body, urgent in self._notify_recv:
+            hints = {'urgency': ('y', 2 if urgent else 1),
+                     'desktop-entry': ('s', 'rmfuse')}
+            msg = new_method_call(NOTIFICATIONS, 'Notify', 'susssasa{sv}i',
+                                  ('RMfuse', 0, str(ICON_DIR / 'rmfuse.svg'), title, body,
+                                   [], hints, -1))
+            try:
+                await self.router.send_and_get_reply(msg)
+            except Exception as error:
+                log.debug(f'Notification not shown: {error}')
+
+    # Status changes -----------------------------------------------------------
+
+    def _on_status(self):
+        self._changed.set()
+
+    async def _emit_changes(self):
+        while True:
+            await self._changed.wait()
+            self._changed = trio.Event()
+            self.revision += 1
+            item = DBusAddress(ITEM_PATH, interface=ITEM_IFACE)
+            menu = DBusAddress(MENU_PATH, interface=MENU_IFACE)
+            for signal in (new_signal(item, 'NewIcon'), new_signal(item, 'NewToolTip'),
+                           new_signal(item, 'NewStatus', 's', (self._item_status(),)),
+                           new_signal(menu, 'LayoutUpdated', 'ui', (self.revision, 0))):
+                await self.router.send(signal)
+            await trio.sleep(0.2)  # Don't flood the tray host
+
+    # Tray item ----------------------------------------------------------------
+
+    def _item_status(self):
+        return 'NeedsAttention' if status.summary[0] == ERROR else 'Active'
+
+    def _item_props(self):
+        state, text = status.summary
+        icon = ICONS.get(state, 'rmfuse-ok')
+        return {
+            'Category': ('s', 'ApplicationStatus'),
+            'Id': ('s', 'rmfuse'),
+            'Title': ('s', 'RMfuse'),
+            'Status': ('s', self._item_status()),
+            'IconName': ('s', icon),
+            'AttentionIconName': ('s', ICONS[ERROR]),
+            'IconThemePath': ('s', str(ICON_DIR)),
+            'ToolTip': ('(sa(iiay)ss)', (icon, [], 'reMarkable Cloud', text)),
+            'ItemIsMenu': ('b', False),
+            'Menu': ('o', MENU_PATH),
+        }
+
+    # Menu ---------------------------------------------------------------------
+
+    def _menu_items(self):
+        """Return {id: (props, [child ids])}."""
+        state, text = status.summary
+        mode = self.actions.get_mode()
+        items = {
+            0: ({'children-display': ('s', 'submenu')},
+                [1, 2, 3, 4, 5, 6, 7, 8] + ([10] if self.actions.logout else []) + [9]),
+            1: ({'label': ('s', text), 'enabled': ('b', False)}, []),
+            2: ({'type': ('s', 'separator')}, []),
+            3: ({'label': ('s', 'Open reMarkable folder')}, []),
+            4: ({'label': ('s', 'Show files'), 'children-display': ('s', 'submenu')},
+                [40 + i for i in range(len(MODES))]),
+            5: ({'label': ('s', 'Refresh from cloud')}, []),
+            6: ({'type': ('s', 'separator')}, []),
+            7: ({'label': ('s', 'Start at login'), 'toggle-type': ('s', 'checkmark'),
+                 'toggle-state': ('i', 1 if self._autostart() else 0),
+                 'enabled': ('b', self.actions.set_autostart is not None)}, []),
+            8: ({'type': ('s', 'separator')}, []),
+            9: ({'label': ('s', 'Unmount and quit')}, []),
+            10: ({'label': ('s', 'Log out…')}, []),
+        }
+        for i, (name, label) in enumerate(MODES):
+            items[40 + i] = ({'label': ('s', label), 'toggle-type': ('s', 'radio'),
+                              'toggle-state': ('i', 1 if name == mode else 0)}, [])
+        return items
+
+    def _autostart(self):
+        try:
+            return bool(self.actions.get_autostart and self.actions.get_autostart())
+        except Exception:
+            return False
+
+    def _layout(self, items, item_id, depth):
+        props, children = items[item_id]
+        kids = []
+        if depth != 0:
+            kids = [('(ia{sv}av)', self._layout(items, c, depth - 1)) for c in children]
+        return (item_id, props, kids)
+
+    async def _menu_event(self, item_id, event):
+        if event != 'clicked':
+            return
+        actions = self.actions
+        if item_id == 3:
+            actions.open_folder()
+        elif 40 <= item_id < 40 + len(MODES):
+            actions.set_mode(MODES[item_id - 40][0])
+        elif item_id == 5:
+            await actions.refresh()
+        elif item_id == 7 and actions.set_autostart:
+            enable = not self._autostart()
+            try:
+                await trio.to_thread.run_sync(actions.set_autostart, enable)
+                status.notify('RMfuse', 'Will start at login' if enable
+                              else 'Will no longer start at login')
+            except Exception as error:
+                status.notify('RMfuse', f'Could not change autostart: {error}', urgent=True)
+        elif item_id == 9:
+            actions.quit()
+            return
+        elif item_id == 10 and actions.logout:
+            # This asks for confirmation; don't hold up the menu meanwhile
+            self._nursery.start_soon(actions.logout)
+            return
+        self._on_status()
+
+    # Serving D-Bus calls ------------------------------------------------------
+
+    async def _serve(self, calls):
+        async for msg in calls:
+            try:
+                reply = await self._handle(msg)
+            except Exception as error:
+                log.exception('Error handling D-Bus call')
+                reply = new_error(msg, 'org.freedesktop.DBus.Error.Failed', 's', (str(error),))
+            if reply is not None:
+                await self.router.send(reply)
+
+    async def _handle(self, msg):
+        fields = msg.header.fields
+        path = fields.get(1)       # HeaderFields.path
+        iface = fields.get(2)      # HeaderFields.interface
+        member = fields.get(3)     # HeaderFields.member
+        body = msg.body
+
+        if iface == INTROSPECT_IFACE and member == 'Introspect':
+            xml = {ITEM_PATH: ITEM_XML, MENU_PATH: MENU_XML}.get(
+                path, '<node><node name="StatusNotifierItem"/><node name="MenuBar"/></node>')
+            return new_method_return(msg, 's', (xml,))
+
+        if iface == PROPS_IFACE:
+            props = (self._item_props() if path == ITEM_PATH else
+                     self._menu_props() if path == MENU_PATH else {})
+            if member == 'GetAll':
+                return new_method_return(msg, 'a{sv}', (props,))
+            if member == 'Get':
+                if body[1] in props:
+                    return new_method_return(msg, 'v', (props[body[1]],))
+                return new_error(msg, 'org.freedesktop.DBus.Error.UnknownProperty')
+            return new_error(msg, 'org.freedesktop.DBus.Error.PropertyReadOnly')
+
+        if path == ITEM_PATH:
+            if member == 'Activate':
+                self.actions.open_folder()
+            return new_method_return(msg)
+
+        if path == MENU_PATH:
+            items = self._menu_items()
+            if member == 'GetLayout':
+                parent, depth = body[0], body[1]
+                if parent not in items:
+                    parent = 0
+                return new_method_return(msg, 'u(ia{sv}av)',
+                                         (self.revision, self._layout(items, parent, depth)))
+            if member == 'GetGroupProperties':
+                ids = body[0] or list(items)
+                return new_method_return(msg, 'a(ia{sv})',
+                                         ([(i, items[i][0]) for i in ids if i in items],))
+            if member == 'GetProperty':
+                props = items.get(body[0], ({}, []))[0]
+                if body[1] in props:
+                    return new_method_return(msg, 'v', (props[body[1]],))
+                return new_error(msg, 'org.freedesktop.DBus.Error.InvalidArgs')
+            if member == 'Event':
+                await self._menu_event(body[0], body[1])
+                return new_method_return(msg)
+            if member == 'EventGroup':
+                for item_id, event, _, _ in body[0]:
+                    await self._menu_event(item_id, event)
+                return new_method_return(msg, 'ai', ([],))
+            if member == 'AboutToShow':
+                return new_method_return(msg, 'b', (False,))
+            if member == 'AboutToShowGroup':
+                return new_method_return(msg, 'aiai', ([], []))
+
+        if msg.header.flags & 1:  # NO_REPLY_EXPECTED
+            return None
+        return new_error(msg, 'org.freedesktop.DBus.Error.UnknownMethod', 's',
+                         (f'Unknown method {iface}.{member} on {path}',))
+
+    def _menu_props(self):
+        return {'Version': ('u', 3), 'TextDirection': ('s', 'ltr'),
+                'Status': ('s', 'normal'), 'IconThemePath': ('as', [str(ICON_DIR)])}
