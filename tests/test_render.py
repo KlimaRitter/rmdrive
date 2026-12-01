@@ -157,3 +157,8 @@ def test_diagnose(tmp_path, capsys):
     assert "orientation: 'landscape'" in out
     assert 'box [0, 0, 842, 595]' in out
     assert 'x -900..900, y 100..300' in out
+
+
+def test_empty_notebook_is_one_blank_page():
+    files = {f'{DOC}.content': b'{}'}
+    assert len(pages_of(render.render(DOC, files).getvalue())) == 1

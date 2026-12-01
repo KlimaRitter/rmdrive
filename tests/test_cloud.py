@@ -359,3 +359,10 @@ def test_root_index_name_is_discovered(tmp_path, root_name):
         await folder.upload()
     run(main)
     assert fake.blob_names[fake.root_hash] == root_name
+
+
+def test_checkhash(cloud, capsys):
+    from rmfuse.cloud import checkhash
+    cloud.add_pdf('Doc')
+    run(checkhash.main)
+    assert 'RESULT: entries-hash everywhere' in capsys.readouterr().out

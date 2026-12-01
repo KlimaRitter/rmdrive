@@ -66,7 +66,8 @@ class FakeCloud:
     def add_item(self, name, type_, parent='', files=None, id_=None, **meta):
         id_ = id_ or str(uuid.uuid4())
         metadata = {'visibleName': name, 'type': type_, 'parent': parent,
-                    'lastModified': '1700000000000', 'deleted': False}
+                    'lastModified': '1700000000000', 'deleted': False,
+                    'createdTime': str(uuid.uuid4().int)}  # Real ones differ too
         metadata.update(meta)
         contents = {f'{id_}.metadata': json.dumps(metadata).encode()}
         for fname, data in (files or {}).items():

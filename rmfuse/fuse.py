@@ -152,31 +152,70 @@ class RmApiFS(fuse.Operations):
             raise fuse.FUSEError(errno.ENOENT)
 
     async def filename(self, item, pitem=None):
+        """The name of `item` as an entry of folder `pitem`."""
         if item == pitem:
             return b'.'
         if pitem and pitem.parent == item.id:
             return b'..'
+        if isinstance(item, ModeFile):
+            return item.name.encode('utf-8')
+        parent = pitem
+        if parent is None or item not in getattr(parent, 'children', ()):
+            parent = await self.get_by_id(item.parent if item.parent is not None else ROOT_ID)
+        for name, child in await self._child_names(parent):
+            if child is item:
+                return name
+        return await self._base_filename(item)
 
-        base = item.name.encode('utf-8')
+    async def _base_filename(self, item):
+        # A '/' can't be part of a file name; show a look-alike instead.
+        base = item.name.replace('/', '\u2215').replace('\0', '') or 'Untitled'
         if isinstance(item, (Folder, ModeFile)):
-            return base
+            return base.encode('utf-8')
 
         if self.mode == FSMode.raw:
-            return base + b'.zip'
-        if self.mode == FSMode.annot or (self.mode == FSMode.orig and
-                                         await item.type() == FileType.notes):
-            return base + b'.pdf'
-        if self.mode == FSMode.orig:
-            return base + b'.' + str(await item.type()).encode('utf-8')
-        return base
+            ext = 'zip'
+        elif self.mode == FSMode.annot or (self.mode == FSMode.orig and
+                                           await item.type() == FileType.notes):
+            ext = 'pdf'
+        elif self.mode == FSMode.orig:
+            ext = str(await item.type())
+        else:
+            return base.encode('utf-8')
+        # Don't double up an extension that is already part of the name
+        if not base.lower().endswith('.' + ext):
+            base = f'{base}.{ext}'
+        return base.encode('utf-8')
+
+    async def _child_names(self, folder):
+        """Return [(name, child)] for the children of `folder`, with names
+        made unique by numbering duplicates."""
+        result = []
+        seen = set()
+        for child in folder.children:
+            name = await self._base_filename(child)
+            if name in seen:
+                stem, dot, ext = name.rpartition(b'.')
+                if not dot or isinstance(child, Folder):
+                    stem, ext = name, b''
+                n = 2
+                while True:
+                    candidate = stem + f' ({n})'.encode() + (b'.' + ext if ext else b'')
+                    if candidate not in seen:
+                        name = candidate
+                        break
+                    n += 1
+            seen.add(name)
+            result.append((name, child))
+        return result
 
     async def get_by_name(self, p_inode, name):
         folder = await self.get_by_id(self.get_id(p_inode))
         if folder.id == ROOT_ID and name == self.mode_file.name.encode('utf-8'):
             return self.mode_file
-        for c in folder.children:
-            if await self.filename(c) == name:
-                return c
+        for child_name, child in await self._child_names(folder):
+            if child_name == name:
+                return child
         return None
 
     @async_op
@@ -276,19 +315,31 @@ class RmApiFS(fuse.Operations):
         direntries.extend(item.children)
         return item, direntries
 
+    async def _readdir_named(self, inode):
+        item, direntries = await self._readdir_entries(inode)
+        children = {id(child): name for name, child in await self._child_names(item)}
+        named = []
+        for c in direntries:
+            name = children.get(id(c)) if c is not item else None
+            if name is None:
+                name = await self.filename(c, item)
+            named.append((name, c))
+        return named
+
     if is_pyfuse3:
+        @async_op
         async def readdir(self, inode, start_id, token):
-            item, direntries = await self._readdir_entries(inode)
-            for i, c in enumerate(direntries[start_id:]):
-                fuse.readdir_reply(token, await self.filename(c, item),
-                                   await self._getattr(self.get_inode(c.id)),
-                                   start_id + i + 1)
+            named = await self._readdir_named(inode)
+            for i, (name, c) in enumerate(named[start_id:]):
+                if not fuse.readdir_reply(token, name,
+                                          await self._getattr(self.get_inode(c.id)),
+                                          start_id + i + 1):
+                    break
 
     else:
         def readdir(self, inode, start_id):
-            item, direntries = trio.run(self._readdir_entries, inode)
-            for i, c in enumerate(direntries[start_id:]):
-                name = trio.run(self.filename, c, item)
+            named = trio.run(self._readdir_named, inode)
+            for i, (name, c) in enumerate(named[start_id:]):
                 attrs = trio.run(self._getattr, self.get_inode(c.id))
                 yield name, attrs, start_id + i + 1
 
@@ -358,7 +409,9 @@ class RmApiFS(fuse.Operations):
         if existing:
             raise fuse.FUSEError(errno.EEXIST)
         parent = self.get_id(p_inode)
-        basename, ext = name.decode('utf-8').rsplit('.', 1)
+        basename, _, ext = name.decode('utf-8').replace('\u2215', '/').rpartition('.')
+        if not basename:
+            basename, ext = ext, ''
         if ext not in ('pdf', 'epub'):
             log.warning(f'Trying to create file {name}.  '
                         'If this is not a PDF or EPUB file, it will fail.')
@@ -418,14 +471,16 @@ class RmApiFS(fuse.Operations):
         if item is None:
             raise fuse.FUSEError(errno.ENOENT)
 
-        basename = name_new.rsplit(b'.', 1)[0]
+        basename = name_new.decode('utf-8').replace('\u2215', '/')
+        if not isinstance(item, Folder) and '.' in basename:
+            basename = basename.rsplit('.', 1)[0]
         if p_inode_old != p_inode_new and await self.get_by_name(p_inode_new, name_new):
             raise fuse.FUSEError(errno.EEXIST)
 
         parent_new = await self.get_by_id(self.get_id(p_inode_new))
         try:
             item.parent = parent_new.id
-            item.name = basename.decode('utf-8')
+            item.name = basename
             await item.update_metadata()
         except ApiError:
             raise fuse.FUSEError(errno.EREMOTEIO)

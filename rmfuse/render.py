@@ -422,6 +422,8 @@ def render(doc_id: str, files: Dict[str, bytes], progress_cb=None) -> io.BytesIO
     pages = page_order(content, base is not None)
     if not pages and base is not None:
         pages = [(None, i) for i in range(len(base.pages))]
+    if not pages:  # An empty notebook: one blank page
+        pages = [(None, None)]
 
     # Draw all annotations into one PDF, one page per output page
     overlay_buf = io.BytesIO()

@@ -427,7 +427,9 @@ class Document(Item):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, 'w', zipfile.ZIP_STORED) as zf:
             for entry in self.files:
-                info = zipfile.ZipInfo(entry.id, date_time=self.mtime.timetuple()[:6])
+                # Zip files can't hold dates before 1980
+                stamp = max(self.mtime.timetuple()[:6], (1980, 1, 1, 0, 0, 0))
+                info = zipfile.ZipInfo(entry.id, date_time=stamp)
                 zf.writestr(info, contents[entry.id])
         buf.seek(0)
         return buf
@@ -505,7 +507,15 @@ class Document(Item):
         try:
             output = await trio.to_thread.run_sync(render_func)
         except Exception as error:
-            raise RenderError(f'Failed to render {self}: {error}') from error
+            # rmrl has trouble with some documents (empty notebooks, for
+            # one); our own renderer handles old pages too.
+            log.info(f'rmrl could not render {self} ({error}); trying again')
+            progress = render_kw['progress_cb']
+            try:
+                output = await trio.to_thread.run_sync(
+                    lambda: v6.render(self.id, contents, progress))
+            except Exception as error2:
+                raise RenderError(f'Failed to render {self}: {error2}') from error2
         if not isinstance(output, io.BytesIO):
             output = io.BytesIO(output.read())
         output.seek(0, 2)
