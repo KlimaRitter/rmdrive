@@ -17,7 +17,7 @@ DEVICE_DESC = 'desktop-linux'
 # Document storage, using the reMarkable "sync v3" protocol
 SYNC_HOST = os.environ.get('RMFUSE_SYNC_HOST', 'https://internal.cloud.remarkable.com')
 
-USER_AGENT = 'rmfuse <https://github.com/rschroll/rmfuse>'
+USER_AGENT = 'rmfuse <https://github.com/KlimaRitter/rmfuse>'
 # Fallback lifetime of a user token, if its expiry can't be read from it
 USER_TOKEN_VALIDITY = 60 * 60
 FILE_LIST_VALIDITY = datetime.timedelta(minutes=5)

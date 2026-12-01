@@ -34,7 +34,7 @@ def unit_text(mountpoint):
     fusermount = shutil.which('fusermount3') or shutil.which('fusermount') or 'fusermount3'
     return f"""[Unit]
 Description=RMfuse: reMarkable Cloud as a folder
-Documentation=https://github.com/rschroll/rmfuse
+Documentation=https://github.com/KlimaRitter/rmfuse
 After=graphical-session.target network-online.target
 PartOf=graphical-session.target
 

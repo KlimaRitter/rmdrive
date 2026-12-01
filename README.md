@@ -1,337 +1,297 @@
 # RMfuse
 
-RMfuse provides access to your reMarkable Cloud files in the form of a
-[FUSE](https://github.com/libfuse/libfuse) filesystem.  These files are
-exposed either in their original format, or as PDF files that contain
-your annotations.  This lets you manage files in the reMarkable Cloud
-using the same tools you use on your local system.
+RMfuse shows your reMarkable Cloud as an ordinary folder on your computer.
+Your documents appear as PDF files with your handwriting drawn in, or in
+their original form, and you can browse, open, copy, rename, move and delete
+them with any file manager or command-line tool. Files you copy into the
+folder are uploaded to your reMarkable.
+
+It is a [FUSE](https://github.com/libfuse/libfuse) filesystem for Linux.
+
+<p align="center">
+  <img src="docs/screenshots/terminal.png" alt="A terminal listing the folders and documents of a mounted reMarkable Cloud, and switching between showing annotated PDFs and original files" width="640">
+</p>
+
+> [!NOTE]
+> **This version was developed with AI assistance.** The changes described
+> under [What's new in this fork](#whats-new-in-this-fork), including the new
+> cloud client, the handwriting renderer, the desktop integration and the
+> installer, were written largely by an AI coding assistant (Claude, by
+> Anthropic), directed and tested by the maintainer of this fork on a real
+> reMarkable account. The code is covered by an automated test suite, but it
+> has not had the long real-world use the original RMfuse had. Keep backups of
+> anything important, and please report problems.
+
+## Where this project comes from
+
+RMfuse was created by **Robert Schroll** in 2020–2021
+([rschroll/rmfuse](https://github.com/rschroll/rmfuse)), together with its
+companion libraries [rmcl](https://github.com/rschroll/rmcl) (for talking to
+the reMarkable Cloud) and [rmrl](https://github.com/rschroll/rmrl) (for drawing
+annotations). It received contributions from f3fora, Ben Rush, Erjan Kalybek
+and others.
+
+In 2023 reMarkable replaced the cloud interface that rmcl used, and the
+original RMfuse stopped working. The original project has not been updated
+for the new interface.
+
+This repository, [KlimaRitter/rmfuse](https://github.com/KlimaRitter/rmfuse), is
+a fork by way of [rickythewoof/rmfuse](https://github.com/rickythewoof/rmfuse),
+which updated the device registration address. This fork brings RMfuse back
+to life on today's reMarkable Cloud and adds a number of new features. The
+original design, the filesystem layer and the ideas behind it are Robert
+Schroll's work.
+
+## What's new in this fork
+
+- **Works with the current reMarkable Cloud.** RMfuse includes its own client
+  for the sync protocol the reMarkable apps have used since 2023, replacing
+  rmcl.
+- **Handwriting from current tablet software.** Annotations made with
+  reMarkable software 3.0 and later use a new file format, which RMfuse draws
+  with its own renderer, built on [rmscene](https://github.com/ricklupton/rmscene).
+- **Desktop integration:** a tray icon, notifications, start at login and an
+  app menu entry.
+- **Better behaviour in file managers:** moving to the trash, creating folders,
+  names with `/` in them, duplicate names, and a clear refusal of files that
+  can't be uploaded.
+- **Copy whole documents with their handwriting**, between folders or
+  accounts.
+- **A one-command installer** for Arch, Debian/Ubuntu and Fedora.
+
+## Screenshots
+
+| Your handwriting, drawn into the PDF | The tray menu |
+|---|---|
+| <img src="docs/screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note, a highlighter mark and a highlighted text selection" width="420"> | <img src="docs/screenshots/tray-menu.png" alt="The RMfuse tray menu, showing Connected, Open reMarkable folder, a Show files submenu with four modes, Refresh from cloud, Start at login and Unmount and quit" width="300"> |
+
+The screenshots use made-up sample documents. The annotated page and the
+terminal show real output from RMfuse. The tray menu is an illustration: it
+shows exactly the entries RMfuse provides, drawn in the style of GNOME, and
+it will look like the rest of your desktop.
 
 ## Installation
 
-RMfuse requires Python 3.10 or later.  It also requires either FUSE3 and
-the [pyfuse3 library](https://github.com/libfuse/pyfuse3), or FUSE2 and
-the [llfuse library](https://github.com/python-llfuse/python-llfuse).
-These can be installed from pip with RMfuse, or installed separately
-via your system package manager.  This means that there are three main
-ways to get RMfuse installed.
+You need Linux, Python 3.10 or later, and FUSE 3. Your reMarkable account must
+have a tablet paired with it; the cloud refuses access to accounts without
+one.
 
-*Confused?  Look below to see examples for several OSes.*
+### With the installer (recommended)
 
-### Install with pyfuse3 through pip
-
-Prior to installing RMfuse, you will need to install FUSE3, along with
-its header files, which are probably in a package with a name something
-like *libfuse3-devel*.  You will also need a C build system.  Once those
-are installed, you can install RMfuse with pip:
 ```
-pip install rmfuse[pyfuse3]
-```
-Alternatively, you may clone this repository and install with
-[Poetry](https://python-poetry.org/):
-```
-poetry install -E pyfuse3
+curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmfuse/master/install.sh | bash
 ```
 
-### Install with llfuse through pip
+You are welcome to [read the script](install.sh) first. It works on Arch,
+Debian/Ubuntu and Fedora and their derivatives. It:
 
-Prior to installing RMfuse, you will need to install FUSE, along with
-its header files, which are probably in a package with a name something
-like *libfuse-devel*.  You will also need a C build system.  Once those
-are installed, you can install RMfuse with pip:
-```
-pip install rmfuse[llfuse]
-```
-Alternatively, you may clone this repository and install with
-[Poetry](https://python-poetry.org/):
-```
-poetry install -E llfuse
-```
+1. installs FUSE 3, a C compiler, git and Python with your package manager
+   (asking for your password),
+2. downloads RMfuse to `~/.local/share/rmfuse`,
+3. builds it in its own Python environment, using Python 3.11 if your system
+   Python is newer (one dependency needs 3.11 or older),
+4. puts the `rmfuse` command in `~/.local/bin`, and adds **reMarkable Cloud**
+   to your app menu.
 
-### Install with system FUSE packages
+Run it again to update. To remove RMfuse, with its app menu entry and
+autostart:
 
-If your system provides either pyfuse3 or llfuse in its package system,
-you can install one of them that way.  You can then install RMfuse
-without needing to specify either library:
 ```
-pip install rmfuse
-```
-RMfuse will find whichever library is available at runtime.  (Note that
-if you are using a venv, you will need to create it with the
-`--system-site-packages` option.  Otherwise, RMfuse will not be able to
-see the library you installed.)
-
-### Example installations
-
-Here are some instructions for installations known to succeed.  These are
-not the only solutions, so feel free to go another direction.  But if
-you're confused by all of the options, you might want to start here.
-
-#### Debian-based systems
-
-Install the FUSE3 libraries and headers with apt:
-```
-sudo apt install fuse3 libfuse3-3 libfuse3-dev build-essential
-```
-Then install RMfuse in your chosen environment:
-```
-pip install rmfuse[pyfuse3]
-```
-This was tested on Ubuntu 20.04.
-
-#### Fedora-based systems
-
-Install FUSE3 and pyfuse3 with dnf:
-```
-sudo dnf install fuse3-libs python3-fusepy fuse3-devel python3-devel
-```
-Be sure to add `~/.local/bin` to your path.  Then install with your
-system's pip:
-```
-pip install rmfuse
-```
-This was tested on Fedora 33.
-
-#### Arch-based systems
-
-Install RMfuse from this AUR package:
-[rmfuse](https://aur.archlinux.org/packages/rmfuse/)<sup>AUR</sup>.
-
-[pyfuse3](https://aur.archlinux.org/packages/python-pyfuse3/)<sup>AUR</sup> and
-[llfuse](https://archlinux.org/packages/community/x86_64/python-llfuse/) are set
-as optional. Choose the one you prefer and install it.
-
-For example
-```
-yay -S rmfuse python-pyfuse3
+curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmfuse/master/install.sh | bash -s -- --uninstall
 ```
 
-#### MacOS
+### By hand
 
-Install [macFuse](https://osxfuse.github.io/) with brew:
+Install FUSE 3 with its headers and a C compiler (for example `fuse3`,
+`libfuse3-dev` and `build-essential` on Debian), then:
+
 ```
-brew install macfuse pkg-config
-```
-You will need to allow a kernel extension and reboot.  Then install
-RMfuse with the llfuse package:
-```
-pip install rmfuse[llfuse]
+git clone https://github.com/KlimaRitter/rmfuse.git
+cd rmfuse
+python3 -m venv .venv
+.venv/bin/pip install '.[pyfuse3]'
 ```
 
-There is a [known bug](https://github.com/rschroll/rmfuse/issues/18) with writing
-large files to RMfuse on a Mac.
+Use Python 3.10 or 3.11 for the virtual environment. The `rmfuse` package on
+PyPI and the `rmfuse` package in the AUR are the old version, which no longer
+works with the reMarkable Cloud.
 
-#### Windows
-
-RMfuse can be run on Windows via the Windows Subsystem for Linux (WSL).
-Currently only tested on Ubuntu 20.04 under WSL2. Follow the installation
-instructions above for your Linux distribution, then launch RMfuse using the
-`--allow-other` flag. The mounted directory will be accessible via Windows
-explorer. For performance reasons you should choose a mount point under the WSL
-file system. Some issues have been observed when accessing large files.
+The llfuse library (FUSE 2) is still supported in place of pyfuse3, without
+the tray icon. macOS (with macFUSE) and Windows (through WSL) worked with the
+original RMfuse but have not been tested with this version.
 
 ## Usage
 
-RMfuse installs the script `rmfuse`.  The script takes a single argument,
-the path at which the filesystem should be mounted.  This must be an
-existing directory.  Any files within that directory will be hidden as
-long as RMfuse is mounted.
 ```
-mkdir ~/remarkable
 rmfuse ~/remarkable
 ```
-(If you installed with Poetry, you may need to run `poetry run rmfuse`.)
 
-Your reMarkable account must have a reMarkable tablet paired with it;
-the cloud refuses access to accounts without one.  The first time RMfuse
-is run, it will need a _one-time code_ to get
-access to your reMarkable Cloud account.  You will be prompted to get
-that code from https://my.remarkable.com/device/desktop/connect, which may
-require logging in to your reMarkable account.  RMfuse uses that code
-to obtain tokens which it uses in the future to authenticate itself.
-These tokens are stored in `~/.config/rmfuse/auth.json`.  (If you used an
-earlier version of RMfuse, it will try the device registration stored by
-rmcl in `~/.config/rmcl/config.json` first.)
+The folder is created if needed. The first time, RMfuse asks for a one-time
+code from <https://my.remarkable.com/device/desktop/connect>. Log in there with
+the account your tablet uses and type the code in. Without a terminal, for
+example when started from the app menu, RMfuse opens that page in your
+browser and asks for the code in a small window. RMfuse keeps its login in
+`~/.config/rmfuse/auth.json`.
 
-RMfuse talks to the reMarkable Cloud with the same sync protocol the
-reMarkable apps have used since 2023.  If your account is served from a
-different host, you may point RMfuse there with the `RMFUSE_SYNC_HOST` and
-`RMFUSE_AUTH_HOST` environment variables.
+Your files now appear in `~/remarkable`. Use `-v` or `-vv` to see what RMfuse
+is doing. To stop it, use the tray menu, or:
 
-Note that RMfuse will not produce any output by default.  (You can use
-`-v` or `-vv` to make it more talkative.)  It does not provide a user
-interface to your files; instead you use another terminal or a file
-browser to access the mounted directory.
-
-To unmount and halt RMfuse, use the `fusermount` command:
 ```
-fusermount -u ~/remarkable
+fusermount3 -u ~/remarkable
 ```
 
-### Desktop integration
+### Start at login
 
-When run in a desktop session, RMfuse shows an icon in the system tray. It
-shows whether RMfuse is connected, busy or having trouble, and has a menu to
-open the folder, switch modes, refresh, start at login, and unmount. RMfuse
-also shows desktop notifications when an upload finishes or fails. Use
-`--no-tray` or `--no-notifications` to turn these off.
-
-The tray icon works in KDE Plasma, XFCE, Cinnamon and most other desktops. On
-GNOME, install and enable the "AppIndicator and KStatusNotifierItem Support"
-extension (on Arch: `sudo pacman -S gnome-shell-extension-appindicator`).
-
-To mount your reMarkable Cloud automatically when you log in:
 ```
 rmfuse --autostart on
 systemctl --user start rmfuse
 ```
-This installs a systemd user service, which also restarts RMfuse if it
-crashes. `rmfuse --autostart off` undoes it, and `journalctl --user -u rmfuse`
-shows its log. If RMfuse needs a new one-time code while running in the
-background, it opens the reMarkable page in your browser and asks for the code
-in a small window (this needs `zenity` or `kdialog`).
 
-Moving files to the trash in a file manager moves them to the reMarkable
-trash, where they can be restored from the tablet.
+This sets up a systemd user service that mounts `~/remarkable` when you log
+in and restarts RMfuse if it crashes. `rmfuse --autostart off` undoes it, and
+`journalctl --user -u rmfuse` shows its log. The **Start at login** switch in
+the tray menu does the same.
+
+### Tray icon and notifications
+
+In a desktop session, RMfuse shows an icon in the system tray. It shows
+whether RMfuse is connected, busy or having trouble, and its menu can open
+the folder, switch modes, refresh, start at login, and unmount. RMfuse also
+shows notifications when uploads finish or fail, or when the cloud can't be
+reached.
+
+The icon works in KDE Plasma, XFCE, Cinnamon and most other desktops. GNOME
+needs the "AppIndicator and KStatusNotifierItem Support" extension (on Arch:
+`sudo pacman -S gnome-shell-extension-appindicator`). Use `--no-tray` or
+`--no-notifications` to turn these off.
 
 ### Modes
 
-RMfuse offers several modes to display your reMarkable Cloud files.  You
-can choose the mode with the `-m` option.
+RMfuse can show your documents in four ways. Choose one with `-m`, the tray
+menu, or by writing to the `.mode` file at the top of the folder.
 
-`annot`: Displays all files in PDF format, with your annotations added.
-This is the default mode.
+| Mode | Shows |
+|---|---|
+| `annot` (default) | Every document as a PDF, with your handwriting drawn in |
+| `orig` | PDFs and EPUBs as they were uploaded, without handwriting; notebooks as PDFs |
+| `raw` | Every document as a `.zip` of the files the reMarkable stores (see below) |
+| `meta` | Information about each document, as JSON (for debugging) |
 
-`orig`: Displays the original file for ebooks and PDF files.  Notebooks
-are rendered as PDF files, as in the `annot` mode.
-
-`raw`: Displays all files as ZIP files, reflecting the underlying format
-used by the reMarkable Cloud.  This may be useful when working with other
-tools that expect files in this form.
-
-`meta`: Displays metadata about the files in JSON format.  Only useful for
-debugging.
-
-RMfuse provides a special file named `.mode` in root directory.  When read,
-this file gives the current mode.  Writing a valid mode to this file will
-switch the mode RMfuse is in.  Additionally, writing `refresh` to this file
-will cause RMfuse to refresh its information from the reMarkable Cloud.
-(By default, this happens every five minutes.)
 ```
 ~/remarkable $ cat .mode
 annot
-~/remarkable $ ls
-book.pdf        document.pdf    notebook.pdf
 ~/remarkable $ echo orig > .mode
-~/remarkable $ ls
-book.epub       document.pdf    notebook.pdf
 ```
 
-### Capabilities
+Writing `refresh` to `.mode` reloads the file list from the cloud right away.
+Otherwise this happens every five minutes.
 
-RMfuse allows reading of all files in the reMarkable Cloud.  Since reading
-the file requires several HTTP requests, as well as local processing, reads
-make take some time.  Running RMfuse in verbose mode (`-v` or `-vv`) will
-display information about the actions underway.  Open files are cached, to
-improve performance.  More sophisticated caching is planned for the future.
+### Changing things
 
-RMfuse does its best to provide accurate metadata for the files.  However,
-the reMarkable Cloud provides only modification dates, so that is reported
-for creation and access dates as well.  File sizes in `annot` mode are
-only estimates until the file is read for the first time.  This metadata
-is cached locally to improve responsiveness in the future.
+- **Uploading:** copy PDF or EPUB files into the folder. They appear on your
+  reMarkable the next time it syncs. Other kinds of files are refused, with a
+  notification.
+- **Folders:** create, rename, move and delete them as usual.
+- **Renaming and moving** documents is passed on to the cloud.
+- **Deleting** moves documents to the reMarkable trash, shown as the hidden
+  `.trash` folder, where you can restore them from the tablet. This includes
+  "Move to Trash" in file managers. Deleting from `.trash` removes a document
+  for good.
+- **Existing documents can't be edited.** To change one, copy it out, edit it,
+  and copy it back in as a new document.
 
-Files can be renamed and moved within the RMfuse filesystem.  These changes
-will be propagated to the reMarkable Cloud.  Changes to the file extension
-will be ignored.
+### Copying whole documents, with their handwriting
 
-Deleting files from a RMfuse filesystem moves them into the reMarkable
-Cloud's trash area.  These files are accessible in the `.trash` hidden
-directory in the root of the file system.  Deleting files within the
-`.trash` folder removes them from the reMarkable Cloud.  (_N.B._ It is
-not known if this deletes the files from the cloud, or just hides them
-from clients.)
+In `raw` mode each document is a `.zip` holding everything the reMarkable
+stores for it: the original PDF or EPUB, one file per page of handwriting,
+page settings and its name and folder. This is the same format as the
+`.rmdoc` files that reMarkable's own apps export.
 
-EPUB and PDF files may be copied into the filesystem, and new directories
-can be created.  These changes are uploaded to the reMarkable Cloud.
-Whole reMarkable documents, with their handwriting, can be copied in too:
-either a `.zip` from RMfuse's `raw` mode (from this or another account), or an
-`.rmdoc` exported by reMarkable's own apps.  They get a new ID, and take their
-name and folder from where they are copied to.  Copying other types of files
-into the RMfuse filesystem is refused.  File extensions are ignored by RMfuse, and thus may
-change when files are uploaded.  For instance, if `book.epub` is uploaded
-and RMFuse is in `annot` mode, it will show up in the filesystem as
-`book.pdf`.
+Copying such a `.zip` or `.rmdoc` into the folder, in any mode, uploads it as
+a new document with all its pages and handwriting. It gets a new identity
+and takes its name and folder from where you copy it to. You can use this to
+duplicate a document, keep complete backups, or move documents between
+accounts.
 
-Existing files cannot be edited; they appear in read-only mode. If you
-want to edit the contents of a file, you will need to copy it to your
-local filesystem, edit it, and then copy it back to the RMfuse filesystem.
-This will cause annotations to be lost (in `orig` mode) or flattened into
-the document itself (in `annot` mode).
+### Settings
 
-There are several rendering options that affect the appearance of annotated
-documents.  These can be set in a config file, which by default lives at
-`~/.config/rmfuse/config.ini`.  Run `rmfuse --write-config` to create a
-config file with the defaults at that location.  The default mode and
-mountpoint can also be set in this file.
+Rendering options, the default mode and the default folder can be set in
+`~/.config/rmfuse/config.ini`. Run `rmfuse --write-config` to create it with
+the defaults.
 
-## Known Limitations
+## Known limitations
 
-- The file size for annotated files is just an estimate before the file
-is first read.  This can confuse some tools which use the file size to
-determine how much to read.  After reading the file once, the file size
-will be correctly reported going forward; rerunning these tools a second
-time is usually enough to get them working.
+- **Page templates** (lines, grids and so on) are not drawn behind
+  handwriting made with current tablet software.
+- **File sizes are estimates** in `annot` mode until a document has been
+  opened once. A few programs are confused by this; opening the file a second
+  time usually helps. For the same reason, reading past the end of a file can
+  give a harmless "No data available" error.
+- **Open documents are kept in memory**, which can use a lot of memory for
+  very large files.
+- **Only Linux has been tested** with this version.
 
-- To try to address this, RMfuse throws an error when a program tries to
-read past the end of a file.  This can cause "No data available" errors
-to be reported.  These are harmless.
+## Troubleshooting
 
-- Adding a file other than an EPUB or PDF silently fails.  RMfuse does
-throw an error when it has been given an invalid file, but this comes
-too late for FUSE to pass the error back to the caller.  RMfuse may be
-able to throw an error earlier, based on the first bytes it receives;
-this will be investigated in the future.
-
-- Annotations made with reMarkable software 3.0 or later are drawn by
-RMfuse's own renderer.  Page templates (lines, grids) are not drawn.
-
-- RMfuse caches open files in memory.  This is bad for large files (too
-much memory used) and small files (we could cache several files).  A more
-sophisticated caching system is planned.
+- `journalctl --user -u rmfuse` shows the log of the autostart service. For
+  RMfuse started by hand, use `rmfuse -v ~/remarkable` and watch the terminal.
+- `python -m rmfuse.diagnose DOCUMENT.zip`, run with RMfuse's own Python
+  (`~/.local/share/rmfuse/venv/bin/python` after using the installer), prints
+  page sizes, layout settings and where the handwriting is on each page. It
+  helps when annotations appear in the wrong place, and doesn't print the
+  document's text. Get the `.zip` from `raw` mode.
+- `python -m rmfuse.cloud.checkhash` checks, without changing anything, that
+  RMfuse addresses files the same way your cloud does.
 
 ## Development
 
-The tests run against an in-memory imitation of the reMarkable Cloud, so
-they need neither an account nor network access:
+The tests use an in-memory imitation of the reMarkable Cloud, so they need
+neither an account nor network access. Some also mount the filesystem for real
+and talk to a private D-Bus session, and are skipped where that isn't
+possible.
+
 ```
 poetry install -E pyfuse3
 poetry run pytest
 ```
 
-## Libraries
+## Credits
 
-RMfuse is powered by [rmrl](https://github.com/rschroll/rmrl), for
-rendering annotated documents.  Earlier versions used
-[rmcl](https://github.com/rschroll/rmcl) for accessing the reMarkable Cloud;
-RMfuse now includes its own client for the cloud's current sync protocol.  The early development of RMfuse can be found
-in the [rmcl repository](https://github.com/rschroll/rmcl)
+- **Robert Schroll**, author of the original RMfuse, rmcl and rmrl, and their
+  contributors.
+- [rmrl](https://github.com/rschroll/rmrl) draws annotations made with older
+  tablet software.
+- [rmscene](https://github.com/ricklupton/rmscene) by Rick Lupton reads the
+  current handwriting format. RMfuse's pen styles are adapted from
+  [rmc](https://github.com/ricklupton/rmc), which took them from
+  [maxio](https://github.com/lschwetlick/maxio).
+- [jeepney](https://gitlab.com/takluyver/jeepney) provides the D-Bus connection
+  for the tray icon and notifications.
+- Other open-source projects that work with the reMarkable Cloud, such as
+  [rmapi](https://github.com/ddvk/rmapi), document how its protocol works.
 
 ## Trademarks
 
-reMarkable(R) is a registered trademark of reMarkable AS. rmrl is not
-affiliated with, or endorsed by, reMarkable AS. The use of "reMarkable"
-in this work refers to the company’s e-paper tablet product(s).
+reMarkable® is a registered trademark of reMarkable AS. RMfuse is not
+affiliated with, or endorsed by, reMarkable AS. The use of "reMarkable" in
+this work refers to the company's e-paper tablet product(s).
 
-## Copyright
+## License
 
-Copyright 2020-2021 Robert Schroll
+Copyright 2020–2021 Robert Schroll, and contributors to this fork.
 
-RMfuse is released under the MIT license.  See LICENSE.txt for details.
+RMfuse is released under the MIT license. See [LICENSE.txt](LICENSE.txt) for
+details.
 
-## Disclaimer of Warranty
+## Disclaimer of warranty
 
-RMfuse is provided without any warranty.  Users accept the risk of damages,
+RMfuse is provided without any warranty. Users accept the risk of damages,
 including the loss of data on their local system, on their reMarkable
 device, and in the reMarkable Cloud.
+
+Parts of this fork were written with the help of AI, as described
+[above](#rmfuse). It has been tested, but not as long or as widely as
+software written and reviewed entirely by people. Keep backups of anything
+important.
 
 If it breaks, you get to keep both halves.

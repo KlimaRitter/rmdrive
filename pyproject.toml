@@ -28,7 +28,8 @@ pyfuse3 = ["pyfuse3 (>=3.2.0)"]
 llfuse = ["llfuse (>=1.4.1)"]
 
 [project.urls]
-repository = "https://github.com/rschroll/rmfuse"
+repository = "https://github.com/KlimaRitter/rmfuse"
+original = "https://github.com/rschroll/rmfuse"
 
 [project.scripts]
 rmfuse = "rmfuse.fuse:main"
