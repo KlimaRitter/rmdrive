@@ -83,7 +83,18 @@ curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmfuse/master/install.s
 ```
 
 You are welcome to [read the script](install.sh) first. It works on Arch,
-Debian/Ubuntu and Fedora and their derivatives. It:
+Debian/Ubuntu, Fedora and openSUSE, and distributions based on them. It has
+been tested in fresh installations of:
+
+| Distribution | Covers | Result |
+|---|---|---|
+| Arch Linux | Manjaro, EndeavourOS, Garuda, CachyOS | ✅ installs, all tests pass |
+| Fedora 45 | Nobara, Ultramarine | ✅ installs, all tests pass |
+| Ubuntu 24.04 | Linux Mint, Pop!_OS, Zorin OS, elementary OS | ✅ installs, all tests pass |
+| Debian 12 and 13 | MX Linux, other Debian-based systems | ✅ installs, all tests pass |
+| openSUSE Tumbleweed | | supported, not yet tested |
+
+It:
 
 1. installs FUSE 3, a C compiler, git and Python with your package manager
    (asking for your password),

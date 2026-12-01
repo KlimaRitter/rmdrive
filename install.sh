@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmfuse/master/install.sh | bash
 #
-# Supports Arch, Debian/Ubuntu and Fedora (and their derivatives).  It:
+# Supports Arch, Debian/Ubuntu, Fedora and openSUSE (and their derivatives).  It:
 #   1. installs FUSE 3, a C toolchain, git and Python with your package manager
 #   2. downloads RMfuse to ~/.local/share/rmfuse (or updates it there)
 #   3. builds it in its own Python environment, using Python 3.11 (through uv)
@@ -73,6 +73,9 @@ elif command -v apt-get >/dev/null; then
 elif command -v dnf >/dev/null; then
     $SUDO dnf install -y fuse3 fuse3-devel gcc gcc-c++ make pkgconf-pkg-config git \
         python3 python3-devel curl
+elif command -v zypper >/dev/null; then
+    $SUDO zypper --non-interactive install fuse3 fuse3-devel gcc gcc-c++ make pkg-config \
+        git python3 python3-devel curl
 else
     fail "unsupported system: install FUSE 3 (with headers), a C compiler, pkg-config,
 git and Python 3.10+ yourself, then run this script again"
