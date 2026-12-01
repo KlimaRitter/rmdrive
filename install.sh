@@ -6,8 +6,8 @@
 # Supports Arch, Debian/Ubuntu and Fedora (and their derivatives).  It:
 #   1. installs FUSE 3, a C toolchain, git and Python with your package manager
 #   2. downloads RMfuse to ~/.local/share/rmfuse (or updates it there)
-#   3. builds it in its own Python environment, falling back to Python 3.12
-#      (through uv) if your system Python is too new for a dependency
+#   3. builds it in its own Python environment, using Python 3.11 (through uv)
+#      if your system Python is newer, since a dependency needs 3.11 or older
 #   4. links the `rmfuse` command into ~/.local/bin
 #
 # Settings, through environment variables:
@@ -25,7 +25,10 @@ REPO="${RMFUSE_REPO:-https://github.com/KlimaRitter/rmfuse.git}"
 BRANCH="${RMFUSE_BRANCH:-claude/beautiful-bell-ifs65q}"
 DIR="${RMFUSE_DIR:-$HOME/.local/share/rmfuse}"
 BIN="${RMFUSE_BIN:-$HOME/.local/bin}"
-FALLBACK_PYTHON=3.12
+# The annotation renderer needs reportlab 3.x, which only has ready-made
+# packages up to Python 3.11; on newer Pythons it must compile, which fails
+# with recent compilers.
+FALLBACK_PYTHON=3.11
 
 bold=$'\e[1m'; red=$'\e[31m'; green=$'\e[32m'; reset=$'\e[0m'
 [ -t 1 ] || { bold=; red=; green=; reset=; }
@@ -112,9 +115,14 @@ build_with_uv() {
         "$uv" pip install --quiet --python "$DIR/venv/bin/python" "$DIR/src[pyfuse3]"
 }
 
-step "Building RMfuse with $("$PYTHON" --version)"
-if ! build_with_system_python; then
-    step "That did not work; trying again with Python $FALLBACK_PYTHON"
+if "$PYTHON" -c 'import sys; sys.exit(not (3, 9) <= sys.version_info[:2] <= (3, 11))'; then
+    step "Building RMfuse with $("$PYTHON" --version)"
+    if ! build_with_system_python; then
+        step "That did not work; trying again with Python $FALLBACK_PYTHON"
+        build_with_uv || fail "could not build RMfuse; please send the messages above"
+    fi
+else
+    step "Building RMfuse with Python $FALLBACK_PYTHON (your $("$PYTHON" --version) is too new for one dependency)"
     build_with_uv || fail "could not build RMfuse; please send the messages above"
 fi
 
