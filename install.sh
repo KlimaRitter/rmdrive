@@ -135,8 +135,10 @@ printf '\n%sRMfuse %s is installed.%s\n' "$green" "$version" "$reset"
 case ":$PATH:" in
     *":$BIN:"*) cmd=rmfuse ;;
     *) cmd="$BIN/rmfuse"
-       echo "Note: $BIN is not on your PATH, so use the full path $cmd"
-       echo "      (or add $BIN to PATH in your shell's config file)." ;;
+       echo "Note: $BIN is not on your PATH, so use the full path $cmd,"
+       echo "      or make 'rmfuse' work everywhere by running"
+       echo "          echo 'export PATH=\"$BIN:\$PATH\"' >> ~/.bashrc"
+       echo "      and opening a new terminal (for zsh, use ~/.zshrc instead)." ;;
 esac
 cat <<EOF
 
