@@ -264,9 +264,7 @@ able to throw an error earlier, based on the first bytes it receives;
 this will be investigated in the future.
 
 - Annotations made with reMarkable software 3.0 or later are drawn by
-RMfuse's own renderer.  Page templates (lines, grids) are not drawn, and
-annotations on PDFs are placed as if the page filled the width of the
-screen, so they may be offset if you zoomed in on the tablet.
+RMfuse's own renderer.  Page templates (lines, grids) are not drawn.
 
 - RMfuse caches open files in memory.  This is bad for large files (too
 much memory used) and small files (we could cache several files).  A more

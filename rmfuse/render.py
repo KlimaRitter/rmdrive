@@ -12,8 +12,6 @@ MIT license), which took them from maxio.
 
 Known approximations:
   - Page templates (lines, grids, ...) are not drawn.
-  - Annotations on PDF pages are placed as if the page were shown fitted to
-    the width of the screen, ignoring zoom.
 """
 
 import io
@@ -425,12 +423,6 @@ def render(doc_id: str, files: Dict[str, bytes], progress_cb=None) -> io.BytesIO
     if not pages and base is not None:
         pages = [(None, i) for i in range(len(base.pages))]
 
-    # Documents read with the tablet turned sideways have a wider screen
-    if content.get('orientation') == 'landscape':
-        screen_w, screen_h = SCREEN_HEIGHT, SCREEN_WIDTH
-    else:
-        screen_w, screen_h = SCREEN_WIDTH, SCREEN_HEIGHT
-
     # Draw all annotations into one PDF, one page per output page
     overlay_buf = io.BytesIO()
     c = rl_canvas.Canvas(overlay_buf, pageCompression=1)
@@ -452,11 +444,13 @@ def render(doc_id: str, files: Dict[str, bytes], progress_cb=None) -> io.BytesIO
                 continue
             x0, y0, x1, y1 = (float(v) for v in base.pages[index].inheritable.MediaBox)
             page_w, page_h = x1 - x0, y1 - y0
-            scale = page_w / screen_w
+            # Annotations are stored at the screen's resolution, whatever the
+            # size of the page, measured from the top centre of the page.
+            scale = NOTEBOOK_SCALE
         else:
             index = None
             scale = NOTEBOOK_SCALE
-            width_px, height_px = screen_w, screen_h
+            width_px, height_px = SCREEN_WIDTH, SCREEN_HEIGHT
             bounds = page_content.bounds() if page_content else None
             if bounds:
                 xmin, xmax, _, ymax = bounds

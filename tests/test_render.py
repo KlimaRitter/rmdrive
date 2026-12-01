@@ -123,13 +123,24 @@ def test_unreadable_page_is_skipped():
     assert render.render(DOC, files).getvalue() == base
 
 
-def test_landscape_document_uses_wide_screen():
-    base = make_pdf(1, size=(842, 595))
-    content = {'orientation': 'landscape',
-               'cPages': {'pages': [{'id': 'a', 'redir': {'value': 0}}]}}
-    files = {f'{DOC}.content': json.dumps(content).encode(), f'{DOC}.pdf': base,
-             f'{DOC}/a.rm': page([line([(-900, 100), (900, 100)])])}
-    assert len(pages_of(render.render(DOC, files).getvalue())) == 1
+def test_pdf_annotations_use_screen_resolution(monkeypatch):
+    """A stroke 226 px from the top of the page is one inch (72 pt) down,
+    whatever the page size."""
+    drawn = []
+    original = render._draw_page
+
+    def spy(c, content, page_w, page_h, scale):
+        drawn.append((page_w, page_h, scale))
+        return original(c, content, page_w, page_h, scale)
+    monkeypatch.setattr(render, '_draw_page', spy)
+    for size in ((595, 842), (842, 595)):
+        base = make_pdf(1, size=size)
+        files = {f'{DOC}.content': json.dumps({'cPages': {'pages': [
+            {'id': 'a', 'redir': {'value': 0}}]}}).encode(), f'{DOC}.pdf': base,
+            f'{DOC}/a.rm': page([line([(0, 226), (10, 236)])])}
+        render.render(DOC, files)
+    assert [d[2] for d in drawn] == [pytest.approx(72 / 226)] * 2
+    assert [d[:2] for d in drawn] == [(595, 842), (842, 595)]
 
 
 def test_diagnose(tmp_path, capsys):
