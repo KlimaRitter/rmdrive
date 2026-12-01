@@ -185,16 +185,20 @@ class Desktop:
 
     # Notifications ------------------------------------------------------------
 
-    def _queue_notification(self, title, body, urgent):
+    def _queue_notification(self, title, body, urgent, sound=None):
         try:
-            self._notify_send.send_nowait((title, body, urgent))
+            self._notify_send.send_nowait((title, body, urgent, sound))
         except trio.WouldBlock:
             pass
 
     async def _send_notifications(self):
-        async for title, body, urgent in self._notify_recv:
+        async for title, body, urgent, sound in self._notify_recv:
             hints = {'urgency': ('y', 2 if urgent else 1),
                      'desktop-entry': ('s', 'rmfuse')}
+            if sound:
+                hints['sound-name'] = ('s', sound)
+            else:
+                hints['suppress-sound'] = ('b', True)
             msg = new_method_call(NOTIFICATIONS, 'Notify', 'susssasa{sv}i',
                                   ('RMfuse', 0, str(ICON_DIR / 'rmfuse.svg'), title, body,
                                    [], hints, -1))
