@@ -32,6 +32,8 @@ class FakeCloud:
         self.index_hashes = set()
         self.generation = 1
         self.root_hash = ''
+        self.blob_names = {}
+        self.root_name = 'root.docSchema'
         self.requests = []
         self.device_tokens = set()
         self.user_tokens = set()
@@ -58,6 +60,7 @@ class FakeCloud:
 
     def set_root(self, entries):
         self.root_hash = self.put_index(entries)
+        self.blob_names[self.root_hash] = self.root_name
         self.generation += 1
 
     def add_item(self, name, type_, parent='', files=None, id_=None, **meta):
@@ -153,7 +156,9 @@ class FakeCloud:
         if path.startswith('/sync/v3/files/'):
             hash_ = path.rsplit('/', 1)[1]
             if request.method == 'GET':
-                if not request.headers.get('rm-filename'):
+                expected = self.blob_names.get(hash_)
+                if not request.headers.get('rm-filename') or (
+                        expected and request.headers['rm-filename'] != expected):
                     return httpx.Response(400, json={'message': "unexpected 'rm-filename' http header"})
                 if hash_ not in self.blobs:
                     return httpx.Response(404)
@@ -172,6 +177,7 @@ class FakeCloud:
                 else:
                     assert hash_ == hashlib.sha256(data).hexdigest()
                 self.blobs[hash_] = data
+                self.blob_names[hash_] = request.headers['rm-filename']
                 return httpx.Response(200)
         return httpx.Response(404)
 

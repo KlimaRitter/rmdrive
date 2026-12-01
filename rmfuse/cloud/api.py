@@ -52,6 +52,9 @@ except ImportError:  # pragma: no cover - exercised only without the C extension
 
 log = logging.getLogger(__name__)
 
+# Candidate names for the root index blob, most likely first
+ROOT_INDEX_NAMES = ('root.docSchema', 'roothash')
+
 
 def _jwt_expiry(token):
     """Return the expiry time (as a timestamp) of a JWT, or None."""
@@ -75,6 +78,8 @@ class Client:
         self._limiter = None
         self._limiter_token = None
         self.root_lock = trio.Lock()
+        # Name of the root index blob, as the server knows it
+        self.root_filename = ROOT_INDEX_NAMES[0]
 
     # HTTP plumbing ----------------------------------------------------------
 
@@ -245,15 +250,25 @@ class Client:
             return None
 
     async def get_blob(self, hash_, filename, cacheable=False):
-        """Download a blob.  The server requires the name of the file it holds
-        (`roothash` for the root index, `<id>.docSchema` for a document index)."""
+        """Download a blob.  The server checks the `rm-filename` header against
+        the name the blob was uploaded under.  `filename` may be a list of
+        names to try, for blobs whose name is not certain."""
         if cacheable:
             data = cache.get_blob(hash_)
             if data is not None:
                 return data
-        resp = await self.request('GET', f'/sync/v3/files/{hash_}',
-                                  headers={'rm-filename': filename})
-        self.check_response(resp, f'Downloading {filename}')
+        names = [filename] if isinstance(filename, str) else list(filename)
+        for i, name in enumerate(names):
+            resp = await self.request('GET', f'/sync/v3/files/{hash_}',
+                                      headers={'rm-filename': name})
+            if resp.status_code == 400 and 'rm-filename' in resp.text and i + 1 < len(names):
+                log.debug(f'Server rejected rm-filename {name!r}; trying {names[i + 1]!r}')
+                continue
+            self.check_response(resp, f'Downloading {name}')
+            if len(names) > 1:
+                log.info(f'Root index is named {name!r}')
+                self.root_filename = name
+            break
         data = resp.content
         if cacheable and len(data) <= MAX_CACHED_BLOB:
             cache.set_blob(hash_, data)

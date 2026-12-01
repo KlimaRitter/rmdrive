@@ -79,7 +79,10 @@ class Tree:
         if hash_ != self.root_hash:
             log.info('Loading file list from the cloud')
             if hash_:
-                file_schema, entries = parse_index(await self.client.get_blob(hash_, 'roothash', True))
+                file_schema, entries = parse_index(await self.client.get_blob(
+                    hash_, [self.client.root_filename] + [
+                        n for n in api.ROOT_INDEX_NAMES if n != self.client.root_filename],
+                    True))
             else:  # A brand-new, empty account
                 file_schema, entries = (schema or 3), []
             self.schema = schema or file_schema
@@ -195,7 +198,7 @@ class Tree:
                         entries.pop(id_, None)
                     else:
                         entries[id_] = entry
-                root_hash = await self.upload_index(list(entries.values()), 'roothash')
+                root_hash = await self.upload_index(list(entries.values()), self.client.root_filename)
                 try:
                     await self.client.put_root(root_hash, self.generation)
                 except ConflictError:

@@ -340,3 +340,19 @@ def test_expired_user_token_is_renewed(cloud):
     run(main)
     token_requests = [u for _, u in cloud.requests if 'user/new' in u]
     assert len(token_requests) == 2
+
+
+@pytest.mark.parametrize('root_name', ['root.docSchema', 'roothash'])
+def test_root_index_name_is_discovered(tmp_path, root_name):
+    fake = FakeCloud()
+    fake.root_name = root_name
+    fake.add_pdf('Doc')
+    fake.install(tmp_path)
+
+    async def main():
+        root = await Item.get_by_id(ROOT_ID)
+        assert sorted(c.name for c in root.children) == ['.trash', 'Doc']
+        folder = Folder.new('New', ROOT_ID)
+        await folder.upload()
+    run(main)
+    assert fake.blob_names[fake.root_hash] == root_name
