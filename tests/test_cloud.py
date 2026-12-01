@@ -460,7 +460,7 @@ def test_slow_open_notifies(monkeypatch):
             return FileType.notes
 
     notes = []
-    monkeypatch.setattr(status, 'notifiers', [lambda title, body, urgent: notes.append(title)])
+    monkeypatch.setattr(status, 'notifiers', [lambda title, body, urgent, sound=None: notes.append(title)])
     monkeypatch.setattr(rfuse, 'SLOW_OPEN_SECONDS', 0.05)
     fs = rfuse.RmApiFS(FSMode.annot)
 
@@ -493,7 +493,7 @@ def test_reopening_reuses_contents(monkeypatch):
             return FileType.notes
 
     notes = []
-    monkeypatch.setattr(status, 'notifiers', [lambda title, body, urgent: notes.append(title)])
+    monkeypatch.setattr(status, 'notifiers', [lambda title, body, urgent, sound=None: notes.append(title)])
     monkeypatch.setattr(rfuse, 'SLOW_OPEN_SECONDS', 0.05)
     fs = rfuse.RmApiFS(FSMode.annot)
     doc = CountingDoc()

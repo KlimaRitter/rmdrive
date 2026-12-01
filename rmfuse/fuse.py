@@ -578,7 +578,8 @@ class RmApiFS(fuse.Operations):
             raise result['error']
         if result.get('slow'):
             status.notify(f'"{item.name}" is ready',
-                          f'Opened in {time.monotonic() - started:.0f} seconds.')
+                          f'Opened in {time.monotonic() - started:.0f} seconds.',
+                          sound='complete')
         return result['contents']
 
     @async_op
@@ -691,7 +692,7 @@ class RmApiFS(fuse.Operations):
         finally:
             self.uploading.pop(fh, None)
         status.notify(f'Uploaded {document.name}', 'It will appear on your reMarkable '
-                      'the next time it syncs.')
+                      'the next time it syncs.', sound='complete')
 
     async def _import_raw(self, fh, document, data):
         self.uploading[fh] = document
@@ -710,7 +711,7 @@ class RmApiFS(fuse.Operations):
         finally:
             self.uploading.pop(fh, None)
         status.notify(f'Uploaded {document.name}', 'With its handwriting.  It will appear on '
-                      'your reMarkable the next time it syncs.')
+                      'your reMarkable the next time it syncs.', sound='complete')
 
     @async_op
     async def rename(self, p_inode_old, name_old, p_inode_new, name_new, flags, ctx=None):

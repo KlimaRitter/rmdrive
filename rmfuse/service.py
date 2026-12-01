@@ -119,6 +119,7 @@ Terminal=false
 Categories=Utility;FileTools;
 Keywords=remarkable;tablet;pdf;cloud;rmfuse;
 StartupNotify=false
+X-GNOME-UsesNotifications=true
 """
 
 

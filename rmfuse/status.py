@@ -67,18 +67,21 @@ class Status:
         self.mode = mode
         self._changed()
 
-    def notify(self, title, body='', urgent=False, key=None):
+    def notify(self, title, body='', urgent=False, key=None, sound=None):
         """Show a desktop notification.  With a `key`, identical
-        notifications are not repeated for a while."""
+        notifications are not repeated for a while.  `sound` names a sound
+        from the desktop's sound theme; urgent ones get a warning sound."""
         if key is not None:
             last = self._last_errors.get(key)
             if last is not None and time.monotonic() - last < ERROR_REPEAT_SECONDS:
                 return
             self._last_errors[key] = time.monotonic()
         log.info(f'{title}: {body}')
+        if sound is None and urgent:
+            sound = 'dialog-warning'
         for notifier in list(self.notifiers):
             try:
-                notifier(title, body, urgent)
+                notifier(title, body, urgent, sound)
             except Exception:
                 log.exception('Notification failed')
 
