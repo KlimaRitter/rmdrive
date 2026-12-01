@@ -29,6 +29,7 @@ from .cloud.const import AUTH_HOST, ROOT_ID, SYNC_HOST, FileType
 from .cloud.exceptions import ApiError, AuthError, RenderError, VirtualItemError
 from .cloud.utils import now
 
+from . import rendercache
 from .config import FSMode, get_config, write_default_config
 from .fuselib import async_op, fuse, is_pyfuse3
 from .status import status
@@ -46,6 +47,8 @@ except metadata.PackageNotFoundError:
 # turn a move into files/ into a move to the reMarkable trash.
 # Opening a file that takes longer than this shows a notification
 SLOW_OPEN_SECONDS = 3
+# How long the kernel may trust file details before asking again
+ATTR_TIMEOUT = 15
 # Closed files are kept this long, and at most this many, for a quick reopen
 RECENT_SECONDS = 60
 RECENT_MAX = 4
@@ -368,6 +371,8 @@ class RmApiFS(fuse.Operations):
         entry.st_atime_ns = stamp
         entry.st_ctime_ns = stamp
         entry.st_mtime_ns = stamp
+        entry.attr_timeout = ATTR_TIMEOUT
+        entry.entry_timeout = ATTR_TIMEOUT
         entry.st_gid = os.getgid()
         entry.st_uid = os.getuid()
         entry.st_ino = inode
@@ -523,10 +528,23 @@ class RmApiFS(fuse.Operations):
                 raise result['error']
             return self._copy(result['contents'])
 
+        disk_key = self._disk_key(item)
+        cached = rendercache.get(disk_key)
+        if cached is not None:
+            log.debug(f'Using saved copy of {item}')
+            return io.BytesIO(cached)
+
         done, result = trio.Event(), {}
         self.loading[key] = (done, result)
         try:
-            result['contents'] = await self._load_with_notice(item)
+            contents = await self._load_with_notice(item)
+            if disk_key is not None:
+                contents.seek(0)
+                data = contents.read()
+                limit = get_config('cache')['documents_mb'] * 1024 * 1024
+                await trio.to_thread.run_sync(rendercache.put, disk_key, data, limit)
+                contents = io.BytesIO(data)
+            result['contents'] = contents
         except Exception as error:
             result['error'] = error
             raise
@@ -534,6 +552,24 @@ class RmApiFS(fuse.Operations):
             del self.loading[key]
             done.set()
         return result['contents']
+
+    def _disk_key(self, item):
+        """Key for keeping this item's contents on disk, or None."""
+        if self.mode == FSMode.meta or isinstance(item, (ModeFile, MemFile)):
+            return None
+        settings = get_config('render') if self.mode in (FSMode.annot, FSMode.orig) else None
+        return rendercache.make_key(getattr(item, 'hash', None), self.mode, settings)
+
+    async def background_refresh(self, seconds):
+        """Check the cloud for changes regularly, so they show up without
+        waiting for someone to look."""
+        while True:
+            await trio.sleep(seconds)
+            try:
+                await invalidate_cache()
+                await self.get_by_id(ROOT_ID)
+            except fuse.FUSEError:
+                pass  # Already reported through the status
 
     @staticmethod
     def _copy(contents):
@@ -1037,6 +1073,9 @@ async def run_pyfuse3(fs, options):
             if options.launch:
                 open_folder(options.mountpoint)
         nursery.start_soon(load_then_open)
+        refresh = get_config('mount')['refresh_seconds']
+        if refresh > 0:
+            nursery.start_soon(fs.background_refresh, max(refresh, 30))
         await fuse.main()
         nursery.cancel_scope.cancel()
 

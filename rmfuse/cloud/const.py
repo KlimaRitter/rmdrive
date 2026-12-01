@@ -20,7 +20,7 @@ SYNC_HOST = os.environ.get('RMFUSE_SYNC_HOST', 'https://internal.cloud.remarkabl
 USER_AGENT = 'rmfuse <https://github.com/KlimaRitter/rmfuse>'
 # Fallback lifetime of a user token, if its expiry can't be read from it
 USER_TOKEN_VALIDITY = 60 * 60
-FILE_LIST_VALIDITY = datetime.timedelta(minutes=5)
+FILE_LIST_VALIDITY = datetime.timedelta(minutes=1)
 # How many requests to make to the cloud at once
 MAX_CONCURRENT_REQUESTS = 8
 # Blobs at most this large are cached on disk (indices, metadata, content)

@@ -15,6 +15,10 @@ def logout():
     cached = cache.clear()
     if cached:
         removed.append(cached)
+    from .. import rendercache
+    documents = rendercache.clear()
+    if documents:
+        removed.append(documents)
     api.set_client(None)
     items.reset_tree()
     return removed

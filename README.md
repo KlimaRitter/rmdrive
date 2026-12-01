@@ -198,8 +198,9 @@ annot
 ~/remarkable $ echo orig > .mode
 ```
 
-Writing `refresh` to `.mode` reloads the file list from the cloud right away.
-Otherwise this happens every five minutes.
+RMfuse checks the cloud for changes every minute. Writing `refresh` to
+`.mode`, or choosing **Refresh from cloud** in the tray menu, does it right
+away.
 
 ### Changing things
 
@@ -228,11 +229,27 @@ and takes its name and folder from where you copy it to. You can use this to
 duplicate a document, keep complete backups, or move documents between
 accounts.
 
+### Faster reopening
+
+Documents RMfuse has prepared (PDFs with handwriting drawn in, downloads and
+raw zips) are kept in `~/.cache/rmfuse/rendered`. Opening one again is
+instant, until it changes on the tablet. Each copy is tied to the document's
+exact version and to your rendering settings, so an outdated copy is never
+shown. The folder is limited to 1 GB by default, and the copies unused for
+longest are removed first. Logging out deletes it.
+
 ### Settings
 
-Rendering options, the default mode and the default folder can be set in
-`~/.config/rmfuse/config.ini`. Run `rmfuse --write-config` to create it with
-the defaults.
+Settings live in `~/.config/rmfuse/config.ini`. Run `rmfuse --write-config` to
+create it with the defaults. Among them:
+
+| Section | Setting | Default | Meaning |
+|---|---|---|---|
+| `mount` | `mountpoint` | `~/remarkable` | Where the folder appears |
+| `mount` | `mode` | `annot` | Which mode to start in |
+| `mount` | `refresh_seconds` | `60` | How often to check the cloud for changes (at least 30; 0 turns it off) |
+| `render` | `template_alpha` | `0.3` | How strongly page templates show (0 hides them) |
+| `cache` | `documents_mb` | `1024` | Space for prepared documents on disk (0 turns it off) |
 
 ## Known limitations
 

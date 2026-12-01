@@ -22,6 +22,7 @@ V5_EMPTY_PAGE = (b'reMarkable .lines file, version=5          '
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv('RMFUSE_CACHE_FILE', str(tmp_path / 'cache.db'))
+    monkeypatch.setenv('RMFUSE_RENDER_CACHE', str(tmp_path / 'rendered'))
     cache.reset()
     yield
     cache.reset()
@@ -520,3 +521,97 @@ def test_reopening_reuses_contents(monkeypatch):
     run(main)
     assert CountingDoc.loads == 2
     assert notes.count('Opening "Big notebook"…') == 2
+
+
+# Documents kept on disk -----------------------------------------------------------
+
+class _Doc:
+    """A stand-in document that counts how often it is rendered."""
+    name = 'Notebook'
+
+    def __init__(self, id_='doc', hash_='h1'):
+        self.id = id_
+        self.hash = hash_
+        self.loads = 0
+
+    async def annotated(self, **kw):
+        self.loads += 1
+        return io.BytesIO(b'%PDF rendered ' + self.hash.encode())
+
+    async def contents(self):
+        self.loads += 1
+        return io.BytesIO(b'%PDF original')
+
+    async def type(self):
+        return FileType.notes
+
+    def describe(self):
+        return {'id': self.id}
+
+
+def test_rendered_documents_are_kept_on_disk(tmp_path):
+    pytest.importorskip('pyfuse3')
+    from rmfuse import rendercache
+    from rmfuse.config import FSMode
+    from rmfuse.fuse import RmApiFS
+
+    doc = _Doc()
+
+    async def open_with_fresh_fs(mode=FSMode.annot):
+        fs = RmApiFS(mode)  # As if rmfuse had restarted
+        return (await fs._load_shared(doc)).read()
+
+    assert run(open_with_fresh_fs) == b'%PDF rendered h1'
+    assert run(open_with_fresh_fs) == b'%PDF rendered h1'
+    assert doc.loads == 1  # The second time came from disk
+    assert len(list(rendercache.cache_dir().glob('*.bin'))) == 1
+
+    doc.hash = 'h2'  # Changed on the tablet
+    assert run(open_with_fresh_fs) == b'%PDF rendered h2'
+    assert doc.loads == 2
+
+    # Metadata is never kept on disk
+    assert run(open_with_fresh_fs, FSMode.meta) != b''
+    assert len(list(rendercache.cache_dir().glob('*.bin'))) == 2
+
+
+def test_render_settings_are_part_of_the_key():
+    from rmfuse import rendercache
+    a = rendercache.make_key('h', 'annot', {'template_alpha': 0.3})
+    b = rendercache.make_key('h', 'annot', {'template_alpha': 0.5})
+    c = rendercache.make_key('h', 'orig', {'template_alpha': 0.3})
+    assert len({a, b, c}) == 3
+    assert rendercache.make_key(None, 'annot') is None
+
+
+def test_document_cache_keeps_to_its_size_limit():
+    import os, time
+    from rmfuse import rendercache
+    past = time.time() - 1000
+    for i in range(5):
+        rendercache.put(f'k{i}', b'x' * 1000, max_bytes=10_000)
+        os.utime(rendercache._path(f'k{i}'), (past + i, past + i))
+    assert rendercache.get('k0') is not None  # Using k0 makes it the most recent
+    rendercache.put('big', b'y' * 3000, max_bytes=5_000)
+    kept = sorted(p.stem for p in rendercache.cache_dir().glob('*.bin'))
+    assert kept == ['big', 'k0', 'k4']  # The least recently used went first
+    rendercache.put('huge', b'z' * 6000, max_bytes=5_000)  # Too big to keep at all
+    assert rendercache.get('huge') is None
+
+
+def test_logout_clears_saved_documents(tmp_path, monkeypatch):
+    from rmfuse import rendercache
+    from rmfuse.cloud.logout import logout
+    monkeypatch.setenv('RMFUSE_AUTH_FILE', str(tmp_path / 'auth.json'))
+    rendercache.put('k', b'notes', max_bytes=1000)
+    logout()
+    assert not rendercache.cache_dir().exists()
+
+
+def test_kernel_is_told_to_recheck_soon():
+    pytest.importorskip('pyfuse3')
+    from rmfuse import fuse as rfuse
+    from rmfuse.config import FSMode
+    fs = rfuse.RmApiFS(FSMode.annot)
+    entry = run(fs._getattr, 2)  # The .mode file
+    assert entry.attr_timeout == entry.entry_timeout == rfuse.ATTR_TIMEOUT <= 30
