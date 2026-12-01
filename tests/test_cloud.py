@@ -438,3 +438,35 @@ def test_logout_forgets_login_and_cache(tmp_path, monkeypatch):
     assert not (tmp_path / 'cache.db').exists()
     assert auth in removed
     assert cache.get_blob('abc') is None  # And the cache still works afterwards
+
+
+def test_slow_open_notifies(monkeypatch):
+    pytest.importorskip('pyfuse3')
+    from rmfuse import fuse as rfuse
+    from rmfuse.config import FSMode
+    from rmfuse.status import status
+
+    class SlowDoc:
+        name = 'Big notebook'
+
+        def __init__(self, delay):
+            self.delay = delay
+
+        async def annotated(self, **kw):
+            await trio.sleep(self.delay)
+            return io.BytesIO(b'%PDF')
+
+        async def type(self):
+            return FileType.notes
+
+    notes = []
+    monkeypatch.setattr(status, 'notifiers', [lambda title, body, urgent: notes.append(title)])
+    monkeypatch.setattr(rfuse, 'SLOW_OPEN_SECONDS', 0.05)
+    fs = rfuse.RmApiFS(FSMode.annot)
+
+    async def main():
+        assert (await fs._load_with_notice(SlowDoc(0))).read() == b'%PDF'
+        assert notes == []  # Quick: no notifications
+        await fs._load_with_notice(SlowDoc(0.2))
+    run(main)
+    assert notes == ['Opening "Big notebook"…', '"Big notebook" is ready']

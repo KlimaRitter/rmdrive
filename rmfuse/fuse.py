@@ -43,6 +43,9 @@ except metadata.PackageNotFoundError:
 # file into info/ and renaming the item into files/.  These folders can't be
 # stored in the cloud, so we keep them in memory, hidden from listings, and
 # turn a move into files/ into a move to the reMarkable trash.
+# Opening a file that takes longer than this shows a notification
+SLOW_OPEN_SECONDS = 3
+
 TRASH_DIR_RE = re.compile(rb'\.Trash(-\d+)?')
 DESKTOP_TRASH_PREFIX = 'DESKTOP_TRASH:'
 
@@ -454,18 +457,7 @@ class RmApiFS(fuse.Operations):
             busy = status.busy(f'Opening {item.name}')
             busy.__enter__()
             try:
-                if isinstance(item, (ModeFile, MemFile)):
-                    contents = await item.contents()
-                elif self.mode == FSMode.meta:
-                    contents = io.BytesIO(
-                        (json.dumps(item.describe(), indent=2) + '\n').encode('utf-8'))
-                elif self.mode == FSMode.raw:
-                    contents = await item.raw()
-                elif self.mode == FSMode.annot or (self.mode == FSMode.orig and
-                                                await item.type() == FileType.notes):
-                    contents = await item.annotated(**get_config('render'))
-                elif self.mode == FSMode.orig:
-                    contents = await item.contents()
+                contents = await self._load_with_notice(item)
             except RenderError as error:
                 log.error(str(error))
                 status.notify(f'Could not show {item.name}', str(error), key=f'render {item.id}')
@@ -480,6 +472,51 @@ class RmApiFS(fuse.Operations):
             self.read_buffers[inode] = contents
 
         return self._get_file_handle(inode)
+
+    async def _load(self, item):
+        if isinstance(item, (ModeFile, MemFile)):
+            return await item.contents()
+        if self.mode == FSMode.meta:
+            return io.BytesIO((json.dumps(item.describe(), indent=2) + '\n').encode('utf-8'))
+        if self.mode == FSMode.raw:
+            return await item.raw()
+        if self.mode == FSMode.annot or (self.mode == FSMode.orig and
+                                         await item.type() == FileType.notes):
+            return await item.annotated(**get_config('render'))
+        return await item.contents()
+
+    async def _load_with_notice(self, item):
+        """Load a file's contents.  If that takes a while, say so in a
+        notification, and say again when it is ready."""
+        if isinstance(item, (ModeFile, MemFile)):
+            return await self._load(item)
+        result = {}
+        started = time.monotonic()
+
+        async def load():
+            try:
+                result['contents'] = await self._load(item)
+            except Exception as error:
+                result['error'] = error
+            finally:
+                nursery.cancel_scope.cancel()
+
+        async def notice():
+            await trio.sleep(SLOW_OPEN_SECONDS)
+            result['slow'] = True
+            status.notify(f'Opening "{item.name}"…',
+                          'Large documents take a while to download and draw.  It will '
+                          'open by itself when ready.')
+
+        async with trio.open_nursery() as nursery:
+            nursery.start_soon(load)
+            nursery.start_soon(notice)
+        if 'error' in result:
+            raise result['error']
+        if result.get('slow'):
+            status.notify(f'"{item.name}" is ready',
+                          f'Opened in {time.monotonic() - started:.0f} seconds.')
+        return result['contents']
 
     @async_op
     async def read(self, fh, start, size):
