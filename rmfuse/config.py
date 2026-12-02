@@ -52,6 +52,10 @@ DEFAULTS = {
         # Space for prepared documents kept on disk; 0 turns this off
         'documents_mb': 1024,
     },
+    'backup': {
+        # Where "Back up now" and rmfuse --backup save documents
+        'folder': '~/reMarkable-backup',
+    },
     'updates': {
         # Look for new versions once a day, and offer them in the tray menu
         'check': True,

@@ -934,6 +934,10 @@ def parse_args():
     parser.add_argument('--logout', action='store_true',
                         help="Unmount, stop starting at login, and forget the login and "
                         "cached file list on this computer, then exit")
+    parser.add_argument('--backup', nargs='?', const='', metavar='FOLDER',
+                        help="Save every document as a .zip (handwriting and all) in FOLDER "
+                        "(default: ~/reMarkable-backup), then exit; only changed documents "
+                        "are downloaded again")
     parser.add_argument('--launch', action='store_true',
                         help="Open the folder, mounting it first if needed (used by the "
                         "app menu entry)")
@@ -1077,6 +1081,32 @@ async def install_update():
         status.notify('RMfuse could not be updated', last[0], urgent=True)
 
 
+_backing_up = False
+
+
+async def back_up_now():
+    global _backing_up
+    from . import backup
+    if _backing_up:
+        status.notify('A backup is already running')
+        return
+    _backing_up = True
+    try:
+        with status.busy('Backing up'):
+            result = await backup.backup()
+    except Exception as error:
+        status.notify('Backup failed', str(error), urgent=True)
+        return
+    finally:
+        _backing_up = False
+    if result.failed:
+        status.notify('Backup finished with problems',
+                      f'{len(result.failed)} documents could not be saved.', urgent=True)
+    else:
+        status.notify('Backup done', f'{result.summary}, in {backup.default_folder()}',
+                      sound='complete')
+
+
 async def run_pyfuse3(fs, options):
     from . import service
     desktop = None
@@ -1121,7 +1151,7 @@ async def run_pyfuse3(fs, options):
                               quit=fuse.terminate, get_autostart=service.is_enabled,
                               set_autostart=change_autostart, logout=do_logout,
                               get_update=lambda: status.update,
-                              install_update=install_update)
+                              install_update=install_update, backup=back_up_now)
             desktop = Desktop(actions, tray=options.tray,
                               notifications=options.notifications)
 
@@ -1152,6 +1182,9 @@ def main():
         return set_menu_entry(options)
     if options.logout:
         return logout(options)
+    if options.backup is not None:
+        from .backup import run_cli
+        return run_cli(options.backup or None)
     if options.launch:
         code = launch(options)
         if code is not None:

@@ -57,6 +57,8 @@ Schroll's work.
   can't be uploaded.
 - **Copy whole documents with their handwriting**, between folders or
   accounts.
+- **Backups:** every document, with its handwriting, saved to a local folder;
+  only changes are downloaded.
 - **A one-command installer** for Arch, Debian/Ubuntu and Fedora.
 
 ## Screenshots
@@ -267,6 +269,23 @@ and takes its name and folder from where you copy it to. You can use this to
 duplicate a document, keep complete backups, or move documents between
 accounts.
 
+### Backups
+
+Choose **Back up now** in the tray menu, or run
+
+```bash
+rmfuse --backup
+```
+
+Every document is saved to `~/reMarkable-backup` as a `.zip` with all its
+pages and handwriting, in the same folders as on the tablet. The next backup
+only downloads documents that changed, so it is quick. Documents you delete
+on the tablet stay in the backup. Give a folder to save somewhere else
+(`rmfuse --backup /media/usb/remarkable`), or set it in the settings.
+
+To restore a document, copy its `.zip` into the RMfuse folder (see above);
+reMarkable's own apps can also import it.
+
 ### Faster reopening
 
 Documents RMfuse has prepared (PDFs with handwriting drawn in, downloads and
@@ -288,6 +307,7 @@ create it with the defaults. Among them:
 | `mount` | `refresh_seconds` | `60` | How often to check the cloud for changes (at least 30; 0 turns it off) |
 | `render` | `template_alpha` | `0.3` | How strongly page templates show (0 hides them) |
 | `cache` | `documents_mb` | `1024` | Space for prepared documents on disk (0 turns it off) |
+| `backup` | `folder` | `~/reMarkable-backup` | Where backups are saved |
 | `updates` | `check` | `true` | Look for new versions once a day |
 
 ## Known limitations

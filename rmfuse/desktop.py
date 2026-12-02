@@ -123,7 +123,7 @@ class Actions:
 
     def __init__(self, open_folder, set_mode, get_mode, refresh, quit,
                  get_autostart=None, set_autostart=None, logout=None,
-                 get_update=None, install_update=None, folder=None):
+                 get_update=None, install_update=None, folder=None, backup=None):
         self.open_folder = open_folder     # called with an activation token or None
         self.folder = folder               # the mount point, to show via FileManager1
         self.set_mode = set_mode
@@ -135,6 +135,7 @@ class Actions:
         self.logout = logout
         self.get_update = get_update          # None, or (commit, number of changes)
         self.install_update = install_update
+        self.backup = backup
 
 
 class Desktop:
@@ -309,6 +310,8 @@ class Desktop:
 
         separator = {'type': ('s', 'separator')}
         top = [1, 2, 3, 5]
+        if self.actions.backup:
+            top.append(11)
         if update and self.actions.install_update:
             top.append(20)
         top += [6, 30, 8, 9]
@@ -325,6 +328,7 @@ class Desktop:
             2: (separator, []),
             3: (entry('Open reMarkable folder', 'folder-open-symbolic'), []),
             5: (entry('Sync now', 'view-refresh-symbolic'), []),
+            11: (entry('Back up now', 'document-save-symbolic'), []),
             20: (entry(f'Install update{changes}', 'software-update-available-symbolic',
                        image='update'), []),
             6: (separator, []),
@@ -412,6 +416,9 @@ class Desktop:
         elif item_id == 10 and actions.logout:
             # This asks for confirmation; don't hold up the menu meanwhile
             self._nursery.start_soon(actions.logout)
+            return
+        elif item_id == 11 and actions.backup:
+            self._nursery.start_soon(actions.backup)
             return
         elif item_id == 20 and actions.install_update:
             self._nursery.start_soon(actions.install_update)
