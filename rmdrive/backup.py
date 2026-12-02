@@ -1,10 +1,10 @@
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
 """Backing up the reMarkable Cloud to a local folder.
 
-Every document is saved as a .zip of its files (the same as rMdrive's
+Every document is saved as a .zip of its files (the same as rM Drive's
 "reMarkable files" mode), handwriting and all, in the same folders as in
-the cloud.  To restore one, copy the .zip into the rMdrive folder, which
+the cloud.  To restore one, copy the .zip into the rM Drive folder, which
 uploads it as a new document; reMarkable's own apps import such files too.
 
 Backups are incremental: a list of what was saved (.rmdrive-backup.json)
@@ -54,7 +54,7 @@ def safe_name(name):
 
 def plan(root):
     """Return [(document, relative path)] for everything outside the trash,
-    with duplicate names numbered like in the rMdrive folder."""
+    with duplicate names numbered like in the rM Drive folder."""
     found = []
 
     def walk(folder, prefix):

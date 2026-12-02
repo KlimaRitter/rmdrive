@@ -1,4 +1,4 @@
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
 """Tray icon and desktop notifications, over D-Bus.
 
@@ -253,7 +253,7 @@ class Desktop:
             else:
                 hints['suppress-sound'] = ('b', True)
             msg = new_method_call(NOTIFICATIONS, 'Notify', 'susssasa{sv}i',
-                                  ('rMdrive', 0, str(ICON_DIR / 'rmdrive.svg'), title, body,
+                                  ('rM Drive', 0, str(ICON_DIR / 'rmdrive.svg'), title, body,
                                    [], hints, -1))
             try:
                 await self.router.send_and_get_reply(msg)
@@ -289,7 +289,7 @@ class Desktop:
         return {
             'Category': ('s', 'ApplicationStatus'),
             'Id': ('s', 'rmdrive'),
-            'Title': ('s', 'rMdrive'),
+            'Title': ('s', 'rM Drive'),
             'Status': ('s', self._item_status()),
             'IconName': ('s', icon),
             'AttentionIconName': ('s', ICONS[ERROR]),
@@ -401,7 +401,7 @@ class Desktop:
             10: (entry('Log out…', 'system-log-out-symbolic'), []),
             # Our own open book: icon themes draw "help" icons very differently
             14: (entry('Welcome & setup', 'help-browser-symbolic', image='welcome'), []),
-            16: (entry('About rMdrive', 'help-about-symbolic'), []),
+            16: (entry('About rM Drive', 'help-about-symbolic'), []),
             8: (separator, []),
             9: (entry('Quit and unmount', 'media-eject-symbolic'), []),
         }
@@ -484,7 +484,7 @@ class Desktop:
             try:
                 folder.mkdir(parents=True, exist_ok=True)
             except OSError as error:
-                status.notify('rMdrive', f'Could not open the backup folder: {error}')
+                status.notify('rM Drive', f'Could not open the backup folder: {error}')
                 return
             await self._open_folder(str(folder), self.actions.open_backup_folder)
         elif 40 <= item_id < 40 + len(MODES):
@@ -495,10 +495,10 @@ class Desktop:
             enable = not self._autostart()
             try:
                 await trio.to_thread.run_sync(actions.set_autostart, enable)
-                status.notify('rMdrive', 'Will start at login' if enable
+                status.notify('rM Drive', 'Will start at login' if enable
                               else 'Will no longer start at login')
             except Exception as error:
-                status.notify('rMdrive', f'Could not change autostart: {error}', urgent=True)
+                status.notify('rM Drive', f'Could not change autostart: {error}', urgent=True)
         elif item_id == 9:
             actions.quit()
             return
@@ -510,7 +510,7 @@ class Desktop:
             try:
                 actions.set_backups(not self._backups())
             except Exception as error:
-                status.notify('rMdrive', f'Could not change backups: {error}', urgent=True)
+                status.notify('rM Drive', f'Could not change backups: {error}', urgent=True)
         elif item_id == 20 and actions.install_update:
             self._nursery.start_soon(actions.install_update)
             return

@@ -1,6 +1,6 @@
 # Copyright 2019 Stijn Van Campenhout
 # Copyright 2020-2021 Robert Schroll
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
 """Low-level access to the reMarkable Cloud.
 
@@ -217,7 +217,7 @@ class Client:
             print(f'\n{problem}')
         else:
             print(textwrap.dedent(f"""
-                rMdrive needs to be registered with the reMarkable Cloud.  To do
+                rM Drive needs to be registered with the reMarkable Cloud.  To do
                 this, please visit
                     {DEVICE_REGISTER_URL}
                 to get a one-time code.
@@ -239,7 +239,7 @@ class Client:
             except OSError:
                 pass
         text = ((problem + '\n\n') if problem else '') + (
-            'rMdrive needs to be connected to your reMarkable account.\n\n'
+            'rM Drive needs to be connected to your reMarkable account.\n\n'
             f'Your browser should now show {DEVICE_REGISTER_URL}\n'
             '(log in if asked, then open the page again).\n\n'
             'Enter the one-time code shown there:')
@@ -338,9 +338,9 @@ def ask_graphically(text):
     """Ask for a line of text in a small window; None if cancelled."""
     if shutil.which('kdialog') and (os.environ.get('KDE_FULL_SESSION')
                                     or not shutil.which('zenity')):
-        cmd = ['kdialog', '--title', 'rMdrive', '--inputbox', text]
+        cmd = ['kdialog', '--title', 'rM Drive', '--inputbox', text]
     else:
-        cmd = ['zenity', '--entry', '--title=rMdrive', f'--text={text}', '--width=420']
+        cmd = ['zenity', '--entry', '--title=rM Drive', f'--text={text}', '--width=420']
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
         return None
@@ -374,9 +374,9 @@ def ask_question(text):
         return True
     if shutil.which('kdialog') and (os.environ.get('KDE_FULL_SESSION')
                                     or not shutil.which('zenity')):
-        cmd = ['kdialog', '--title', 'rMdrive', '--warningyesno', text]
+        cmd = ['kdialog', '--title', 'rM Drive', '--warningyesno', text]
     elif shutil.which('zenity'):
-        cmd = ['zenity', '--question', '--title=rMdrive', f'--text={text}', '--width=420',
+        cmd = ['zenity', '--question', '--title=rM Drive', f'--text={text}', '--width=420',
                '--ok-label=Log out', '--cancel-label=Cancel']
     else:
         return True

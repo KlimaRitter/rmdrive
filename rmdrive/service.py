@@ -1,6 +1,6 @@
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
-"""Starting rMdrive at login, as a systemd user service."""
+"""Starting rM Drive at login, as a systemd user service."""
 
 import os
 import shutil
@@ -18,7 +18,7 @@ def unit_path():
 
 
 def _rmdrive_command():
-    """The command that runs this rMdrive, preferring the stable link that the
+    """The command that runs this rM Drive, preferring the stable link that the
     installer puts in ~/.local/bin."""
     link = Path.home() / '.local' / 'bin' / 'rmdrive'
     if link.exists():
@@ -33,7 +33,7 @@ def unit_text(mountpoint):
     mountpoint = str(Path(mountpoint).expanduser().resolve())
     fusermount = shutil.which('fusermount3') or shutil.which('fusermount') or 'fusermount3'
     return f"""[Unit]
-Description=rMdrive: reMarkable Cloud as a folder
+Description=rM Drive: reMarkable Cloud as a folder
 Documentation=https://github.com/KlimaRitter/rmdrive
 After=graphical-session.target network-online.target
 PartOf=graphical-session.target
@@ -110,17 +110,29 @@ def icon_path():
     return _data_home() / 'icons' / 'hicolor' / 'scalable' / 'apps' / 'rmdrive.svg'
 
 
+# Words that find rM Drive in the desktop's app search (GNOME, KDE, ...)
+KEYWORDS = ['remarkable', 'rm', 'rmdrive', 'rmfuse', 'rm drive', 'tablet', 'e-ink', 'eink', 'paper', 'notes',
+            'notebook', 'handwriting', 'annotations', 'pdf', 'epub', 'ebook', 'cloud', 'sync', 'backup',
+            'files', 'folder', 'drive', 'upload', 'download']
+KEYWORDS_DE = ['remarkable', 'rm', 'rmdrive', 'rmfuse', 'rm drive', 'Tablet', 'E-Ink', 'Papier', 'Notizen',
+               'Notizbuch', 'Handschrift', 'Anmerkungen', 'PDF', 'EPUB', 'E-Book', 'Cloud', 'Synchronisieren',
+               'Sicherung', 'Backup', 'Dateien', 'Ordner', 'Laufwerk', 'Hochladen', 'Herunterladen']
+
+
 def desktop_entry_text():
     return f"""[Desktop Entry]
 Type=Application
 Name=rM Drive
 GenericName=reMarkable Cloud
+GenericName[de]=reMarkable-Cloud
 Comment=Open the files in your reMarkable Cloud as a folder
+Comment[de]=Die Dateien deiner reMarkable-Cloud als Ordner öffnen
 Exec={_rmdrive_command()} --launch
 Icon=rmdrive
 Terminal=false
 Categories=Utility;FileTools;
-Keywords=remarkable;tablet;pdf;cloud;rmdrive;rmfuse;
+Keywords={';'.join(KEYWORDS)};
+Keywords[de]={';'.join(KEYWORDS_DE)};
 StartupNotify=false
 X-GNOME-UsesNotifications=true
 """

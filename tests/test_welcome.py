@@ -51,7 +51,7 @@ def test_page_needs_the_key():
         resp = await client.get(url)
         assert resp.status_code == 200
         page = resp.text
-        assert 'Welcome to rMdrive' in page
+        assert 'Welcome to rM Drive' in page
         assert '/*RMDRIVE_DATA*/null' not in page and server.key in page
         assert "frame-ancestors 'none'" in resp.headers['content-security-policy']
         assert "font-src 'self'" in resp.headers['content-security-policy']

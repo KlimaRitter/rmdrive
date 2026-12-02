@@ -1,9 +1,9 @@
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
 """The welcome and setup page, shown in the browser.
 
-rMdrive serves one small page on 127.0.0.1, at a random port, and opens it
-in the browser.  It explains what rMdrive does, with screenshots, and lets
+rM Drive serves one small page on 127.0.0.1, at a random port, and opens it
+in the browser.  It explains what rM Drive does, with screenshots, and lets
 the user change the main settings, which apply at once.
 
 Only this computer can reach the page.  Its address holds a random key,
@@ -166,12 +166,12 @@ class WelcomeServer:
             key = parse_qs(url.query).get('key', [''])[0]
             if not secrets.compare_digest(key, self.key or ''):
                 return 403, 'text/plain; charset=utf-8', (
-                    b'This page has expired. Open it again from the rMdrive menu.')
+                    b'This page has expired. Open it again from the rM Drive menu.')
             return 200, 'text/html; charset=utf-8', self._page()
 
         if path.startswith('/api/'):
             if not secrets.compare_digest(headers.get('x-rmdrive-key', ''), self.key or ''):
-                raise BadRequest(403, 'This page has expired; open it again from the rMdrive menu')
+                raise BadRequest(403, 'This page has expired; open it again from the rM Drive menu')
             if method != 'POST':
                 raise BadRequest(405, 'Use POST')
             if headers.get('content-type', '').split(';')[0] != 'application/json':

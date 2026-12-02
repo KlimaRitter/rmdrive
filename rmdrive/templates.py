@@ -1,9 +1,9 @@
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
 """Page templates (lines, grids, dots, ...) behind notebook pages.
 
 The tablet's templates live on the tablet, not in the cloud, and are
-reMarkable's own work, so rMdrive doesn't ship them.  Instead:
+reMarkable's own work, so rM Drive doesn't ship them.  Instead:
 
   - If a template file of the same name is found in a templates folder
     (~/.local/share/rmdrive/templates, or rmrl's ~/.local/share/rmrl/templates),
