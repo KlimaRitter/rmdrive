@@ -1318,10 +1318,15 @@ async def run_pyfuse3(fs, options):
             await fs.refresh()  # Load the file list straight away
             if options.launch:
                 open_folder(options.mountpoint)
-            if (desktop and options.tray and first_run()
-                    and (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))):
-                mark_shown()
-                await open_welcome()
+            has_display = os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')
+            if desktop and options.tray and has_display:
+                # Without a tray icon the page is the only way to the settings,
+                # so show it at every start; otherwise only the first time
+                no_tray = not await desktop.tray_available()
+                if no_tray or first_run():
+                    mark_shown()
+                    await open_welcome()
+
         nursery.start_soon(load_then_open)
         nursery.start_soon(fs.background_refresh)
         nursery.start_soon(check_for_updates)

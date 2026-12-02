@@ -249,8 +249,10 @@ run the installer again. To turn the check off, set `check = false` in the
 
 The icon works in KDE Plasma, XFCE, Cinnamon and most other desktops. GNOME
 needs the "AppIndicator and KStatusNotifierItem Support" extension (on Arch:
-`sudo pacman -S gnome-shell-extension-appindicator`). Use `--no-tray` or
-`--no-notifications` to turn these off.
+`sudo pacman -S gnome-shell-extension-appindicator`). **We recommend installing
+it on GNOME**: the tray menu is how you reach the settings, backups, updates
+and quit. Without a tray icon, rM Drive opens the setup page every time it
+starts instead. Use `--no-tray` or `--no-notifications` to turn these off.
 
 ### Modes
 
