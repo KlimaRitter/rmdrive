@@ -66,7 +66,7 @@ def test_page_needs_the_key():
 
 def test_assets():
     async def test(client, server, url):
-        for name in ('files.png', 'annotations.png', 'tray.png', 'rmdrive.svg',
+        for name in ('files.png', 'tray.png', 'rmdrive.svg',
                      'source-serif-4-latin-600-normal.woff2'):
             resp = await client.get(f'/assets/{name}')
             assert resp.status_code == 200, name

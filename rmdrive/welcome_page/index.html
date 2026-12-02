@@ -11,302 +11,296 @@
 /* Paper and ink */
 :root {
   --bg: #efede8; --card: #f8f7f3; --text: #1c1b19; --dim: #6b6862; --line: #d9d6cf;
-  --accent: #1c1b19; --accent-text: #f8f7f3; --soft: #e7e4dd; --ok: #2f6b3a; --bad: #a3261d;
-  --shadow: 0 1px 2px rgba(60,50,30,.06);
+  --accent: #1c1b19; --accent-text: #f8f7f3; --soft: #e7e4dd; --bad: #a3261d; --bad-bg: #f6e3df;
   --serif: "Source Serif 4", Georgia, "Noto Serif", serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #1b1a18; --card: #24231f; --text: #ece9e2; --dim: #a29e95; --line: #3a3833;
-    --accent: #ece9e2; --accent-text: #1b1a18; --soft: #2f2d29; --ok: #8fc79a; --bad: #f0907f;
-    --shadow: none;
+    --accent: #ece9e2; --accent-text: #1b1a18; --soft: #2f2d29; --bad: #f0907f; --bad-bg: #3a221e;
   }
 }
 * { box-sizing: border-box; }
-body {
-  margin: 0; background: var(--bg); color: var(--text);
-  font: 16px/1.6 Inter, Cantarell, "Noto Sans", "Segoe UI", system-ui, sans-serif;
-}
-main { max-width: 760px; margin: 0 auto; padding: 40px 16px 120px; }
-header { text-align: center; margin-bottom: 36px; }
-header img { width: 88px; height: 88px; }
-h1 { font-family: var(--serif); font-weight: 600; font-size: 40px; margin: 14px 0 4px; letter-spacing: -.01em; }
-header p { color: var(--dim); margin: 0; font-size: 18px; }
-h2 { font-family: var(--serif); font-weight: 600; font-size: 25px; margin: 0 0 8px; letter-spacing: -.005em; }
-section { margin-bottom: 28px; }
-.card {
-  background: var(--card); border-radius: 6px; box-shadow: var(--shadow);
-  padding: 26px 26px; border: 1px solid var(--line);
-}
-.card p { margin: 6px 0; }
+body { margin: 0; background: var(--bg); color: var(--text);
+       font: 16px/1.6 Inter, Cantarell, "Noto Sans", "Segoe UI", system-ui, sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: 36px 16px 80px; }
+h1, h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -.01em; }
+h1 { font-size: 38px; margin: 10px 0 2px; }
+h2 { font-size: 24px; margin: 0 0 4px; }
+p { margin: 6px 0; }
 .dim { color: var(--dim); }
-.shot { margin: 18px 0 4px; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
+small { font-size: 14px; }
+code { background: var(--soft); border-radius: 4px; padding: 1px 6px; font-size: 14px; }
+a { color: inherit; }
+
+header { text-align: center; margin-bottom: 26px; }
+header img { width: 76px; height: 76px; }
+header p { color: var(--dim); font-size: 18px; margin: 0; }
+
+.open { text-align: center; margin: 0 0 30px; }
+.open p { margin-top: 10px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 24px; margin-bottom: 22px; }
+.card > .dim:first-of-type { margin-bottom: 14px; }
+
+/* How it works */
+.steps { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 14px; }
+.steps li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
+.num { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--text); display: flex;
+       align-items: center; justify-content: center; font-weight: 600; font-size: 15px; }
+.steps b { display: block; }
+.shot { margin-top: 18px; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
 .shot img { display: block; width: 100%; height: auto; }
-.caption { font-size: 14px; color: var(--dim); margin-top: 6px; }
-code { background: var(--soft); border-radius: 5px; padding: 1px 6px; font-size: 14px; }
-ul.plain { padding-left: 20px; margin: 8px 0; }
-ul.plain li { margin: 3px 0; }
 
-/* Choices */
-.modes { display: grid; gap: 10px; margin-top: 14px; }
-.mode {
-  display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; cursor: pointer;
-  border: 1px solid var(--line); border-radius: 6px; background: var(--card);
-}
-.mode:hover { border-color: var(--dim); }
-.mode.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.mode input { margin-top: 5px; accent-color: var(--accent); }
-.mode b { display: block; }
-.mode span { color: var(--dim); font-size: 15px; }
+/* Settings */
+.setting { padding: 16px 0; border-top: 1px solid var(--line); }
+.setting:first-of-type { border-top: none; padding-top: 4px; }
+.line { display: flex; align-items: center; gap: 14px; }
+.line .label { flex: 1; min-width: 0; font-weight: 600; }
+.line .label small { display: block; font-weight: 400; color: var(--dim); }
+.choices { display: grid; gap: 8px; margin-top: 10px; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; cursor: pointer;
+          border: 1px solid var(--line); border-radius: 6px; }
+.choice.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.choice input { margin-top: 5px; accent-color: var(--accent); }
+.choice span { display: block; color: var(--dim); font-size: 14px; }
+.tag { font-size: 12px; font-weight: 600; border: 1px solid var(--text); border-radius: 10px; padding: 0 7px; margin-left: 6px; }
+.folder { display: flex; gap: 8px; margin-top: 10px; }
+.folder input { flex: 1; min-width: 0; font: inherit; font-size: 15px; color: var(--text); background: var(--soft);
+                border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; }
+.folder input.bad { border-color: var(--bad); }
+select { font: inherit; font-size: 15px; color: var(--text); background: var(--soft); border: 1px solid var(--line);
+         border-radius: 4px; padding: 7px 8px; }
+button { font: inherit; font-size: 15px; border: 1px solid var(--line); border-radius: 4px; padding: 8px 14px;
+         cursor: pointer; background: var(--soft); color: var(--text); }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600;
+                 font-size: 17px; padding: 13px 28px; }
+button:disabled { opacity: .5; cursor: default; }
+.error { color: var(--bad); font-size: 14px; margin-top: 6px; display: none; }
+.error.show { display: block; }
+.note { font-size: 14px; color: var(--dim); margin-top: 8px; }
 
-.rows { margin-top: 14px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.row {
-  display: flex; align-items: center; gap: 14px; padding: 13px 16px; background: var(--card);
-}
-.row + .row { border-top: 1px solid var(--line); }
-.row .label { flex: 1; min-width: 0; }
-.row .label small { display: block; color: var(--dim); font-size: 14px; }
-.folder { display: flex; gap: 8px; flex: 1; min-width: 0; }
-.folder input {
-  flex: 1; min-width: 0; font: inherit; font-size: 15px; color: var(--text); background: var(--soft);
-  border: 1px solid var(--line); border-radius: 4px; padding: 7px 10px;
-}
-select {
-  font: inherit; font-size: 15px; color: var(--text); background: var(--soft);
-  border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px;
-}
-button {
-  font: inherit; font-size: 15px; border: none; border-radius: 8px; padding: 8px 14px; cursor: pointer;
-  background: var(--soft); color: var(--text);
-}
-button:hover { filter: brightness(.96); }
-button.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; padding: 12px 26px; border-radius: 4px; }
-
-/* Switch */
+/* On/off switch */
 .switch { position: relative; width: 48px; height: 28px; flex: none; }
 .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
-.switch span {
-  position: absolute; inset: 0; background: var(--line); border-radius: 14px; cursor: pointer;
-  transition: background .15s;
-}
-.switch span::before {
-  content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px;
-  background: #fff; border-radius: 50%; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3);
-}
+.switch span { position: absolute; inset: 0; background: var(--line); border-radius: 14px; cursor: pointer; transition: background .15s; }
+.switch span::before { content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px; background: #fff;
+                       border-radius: 50%; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
 .switch input:checked + span { background: var(--accent); }
 .switch input:checked + span::before { transform: translateX(20px); }
 .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .switch input:disabled + span { opacity: .45; cursor: default; }
 
-/* What's in a backup */
-.zip {
-  display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 14px 0 6px;
-  background: var(--soft); border-radius: 4px; padding: 14px 16px; font-size: 15px;
-}
-.zip .icon { display: flex; align-items: center; color: var(--text); }
+/* Help */
+.help { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
+.help img { width: 100%; border-radius: 4px; border: 1px solid var(--line); display: block; }
+.help ul { margin: 0; padding-left: 18px; }
+.help li { margin: 4px 0; }
 
-.done { text-align: center; }
-.done p { color: var(--dim); }
+/* Messages */
+#banner { display: none; position: sticky; top: 12px; z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,.15); background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); border-radius: 6px;
+          padding: 12px 16px; margin-bottom: 20px; font-weight: 600; }
+#banner.show { display: block; }
+#saved { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 16px); opacity: 0; background: var(--text);
+         color: var(--bg); padding: 8px 18px; border-radius: 4px; font-size: 15px; transition: opacity .2s, transform .2s;
+         pointer-events: none; }
+#saved.show { opacity: 1; transform: translate(-50%, 0); }
+footer { text-align: center; font-size: 14px; color: var(--dim); margin-top: 26px; }
 
-#toast {
-  position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0;
-  background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 4px; font-size: 15px;
-  transition: opacity .2s, transform .2s; pointer-events: none; max-width: calc(100% - 32px);
-}
-#toast.show { opacity: 1; transform: translate(-50%, 0); }
-#toast.bad { background: var(--bad); }
-
-@media (max-width: 560px) {
-  .row { flex-wrap: wrap; }
-  .folder { flex-basis: 100%; }
+@media (max-width: 600px) {
+  .help { grid-template-columns: 1fr; }
+  .help img { max-width: 260px; }
 }
 </style>
 </head>
 <body>
 <main>
+  <div id="banner" role="alert"></div>
+
   <header>
     <img src="/assets/rmdrive.svg" alt="">
     <h1>Welcome to rM Drive</h1>
     <p>Your reMarkable documents, as a folder on this computer.</p>
   </header>
 
-  <section>
-    <div class="card">
-      <h2>Your files</h2>
-      <p>Everything in your reMarkable Cloud appears in <code id="mountpoint"></code>,
-         in the same folders as on the tablet. Open it from the rM Drive icon in the top bar.</p>
-      <ul class="plain">
-        <li><b>Upload:</b> drag a PDF or EPUB into the folder to send it to your tablet.</li>
-        <li><b>Download:</b> drag a document out to get it as a PDF, with your handwriting drawn in.</li>
-        <li>Rename, move and make folders as usual; the tablet follows.</li>
-        <li>Moving something to the trash puts it in the reMarkable trash.</li>
-      </ul>
-      <div class="shot"><img src="/assets/files.png" alt="The reMarkable folder in the file manager"></div>
-    </div>
-  </section>
-
-  <section>
-    <div class="card">
-      <h2>How documents appear</h2>
-      <p class="dim">You can switch at any time in the menu; this is what rM Drive starts with.</p>
-      <div class="modes" id="modes"></div>
-      <div class="shot"><img src="/assets/annotations.png" alt="A PDF with handwriting drawn in"></div>
-      <div class="caption">“PDF with handwriting”: your notes, highlights and the page template, drawn into the PDF.</div>
-    </div>
-  </section>
-
-  <section>
-    <div class="card">
-      <h2>Backups</h2>
-      <p>rM Drive can keep a copy of every document on this computer. Whenever something changes on
-         the tablet, the changed documents are saved again, so the backup stays up to date.</p>
-      <p>Each document is saved as one <b>.zip</b> file, in the same folders as on the tablet. It holds
-         everything the tablet stores:</p>
-      <div class="zip">
-        <span class="icon"><svg viewBox="0 0 20 20" width="20" height="20"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5h7l3 3v12H5z"/><path d="M12 2.5v3h3"/></g></svg></span><span>The original PDF or EPUB, if there is one</span>
-        <span class="icon"><svg viewBox="0 0 20 20" width="20" height="20"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16c2-3 3.5-3 4.5-1s2.5 2 4-1"/><path d="M12 4l3 3-6 6H6v-3z"/></g></svg></span><span>Every page of handwriting, highlights and typed text</span>
-        <span class="icon"><svg viewBox="0 0 20 20" width="20" height="20"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3.5h12v13H4z"/><path d="M4 7.5h12M4 11.5h12"/></g></svg></span><span>Page templates, page order and settings</span>
-        <span class="icon"><svg viewBox="0 0 20 20" width="20" height="20"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10V3.5h6.5l7 7-6.5 6.5z"/><circle cx="6.5" cy="7" r="1"/></g></svg></span><span>The document’s name</span>
-      </div>
-      <p class="dim">To restore a document, copy its .zip back into the reMarkable folder.
-         reMarkable’s own apps can import it too. Documents you delete on the tablet stay in the backup.</p>
-      <div class="rows">
-        <div class="row">
-          <div class="label">Automatic backups<small id="lastBackup"></small></div>
-          <label class="switch"><input type="checkbox" id="backupAuto"><span></span></label>
-        </div>
-        <div class="row">
-          <div class="label" style="flex:none">Folder</div>
-          <div class="folder">
-            <input id="backupFolder" spellcheck="false" aria-label="Backup folder">
-            <button id="chooseFolder" type="button">Choose…</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="card">
-      <h2>The rM Drive menu</h2>
-      <p>The icon in the top bar shows what rM Drive is doing: green when everything is in sync,
-         blue while it works, red if something is wrong. Its menu opens the folder, controls
-         backups and installs updates.</p>
-      <div class="shot" style="max-width:420px;margin-left:auto;margin-right:auto">
-        <img src="/assets/tray.png" alt="The rM Drive menu in the top bar"></div>
-      <p class="dim">You can open this page again from <b>Welcome &amp; setup</b> in that menu.</p>
-      <p class="dim"><b>Don't see the icon?</b> On GNOME, we recommend installing the
-         &ldquo;AppIndicator and KStatusNotifierItem Support&rdquo; extension. Without it there is
-         no menu, so rM Drive opens this page every time it starts.</p>
-    </div>
-  </section>
-
-  <section>
-    <div class="card">
-      <h2>Starting and syncing</h2>
-      <div class="rows">
-        <div class="row">
-          <div class="label">Start at login<small>Mount the folder whenever you log in</small></div>
-          <label class="switch"><input type="checkbox" id="autostart"><span></span></label>
-        </div>
-        <div class="row">
-          <div class="label">Check for changes<small>How often to look for new things from the tablet</small></div>
-          <select id="refresh" aria-label="Check for changes"></select>
-        </div>
-        <div class="row">
-          <div class="label">Look for updates<small>Once a day; you choose when to install</small></div>
-          <label class="switch"><input type="checkbox" id="checkUpdates"><span></span></label>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="done">
-    <h2>You’re all set</h2>
-    <p>Changes are saved as you make them.</p>
+  <div class="open">
     <button class="primary" id="openFolder" type="button">Open reMarkable folder</button>
-    <p class="dim" style="font-size:14px;margin-top:22px">rM Drive <span id="version"></span> ·
-      not affiliated with reMarkable AS</p>
+    <p class="dim">Your files are in <code id="mountpoint"></code></p>
+  </div>
+
+  <section class="card">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><span class="num">1</span><div><b>Upload</b>Drag a PDF or EPUB into the folder. It appears on your tablet at its next sync.</div></li>
+      <li><span class="num">2</span><div><b>Download</b>Drag a document out of the folder. You get a PDF with your handwriting in it.</div></li>
+      <li><span class="num">3</span><div><b>Organise</b>Rename, move and delete as usual; the tablet follows. Deleted documents go to the reMarkable trash.</div></li>
+    </ol>
+    <div class="shot"><img src="/assets/files.png" alt="The reMarkable folder in the file manager"></div>
   </section>
+
+  <section class="card">
+    <h2>Settings</h2>
+    <p class="dim">Changes are saved straight away.</p>
+
+    <div class="setting">
+      <div class="line"><div class="label">Show documents as</div></div>
+      <div class="choices" id="modes"></div>
+    </div>
+
+    <div class="setting">
+      <div class="line">
+        <div class="label">Automatic backups<small id="lastBackup"></small></div>
+        <label class="switch"><input type="checkbox" id="backupAuto" aria-label="Automatic backups"><span></span></label>
+      </div>
+      <div class="folder">
+        <input id="backupFolder" spellcheck="false" aria-label="Backup folder">
+        <button id="chooseFolder" type="button">Choose…</button>
+      </div>
+      <div class="error" id="folderError"></div>
+      <p class="note">Every document is kept there as a .zip. To restore one, copy it back into the reMarkable folder.</p>
+    </div>
+
+    <div class="setting">
+      <div class="line">
+        <div class="label">Start at login<small id="autostartNote">Open the folder automatically when you log in</small></div>
+        <label class="switch"><input type="checkbox" id="autostart" aria-label="Start at login"><span></span></label>
+      </div>
+    </div>
+
+    <div class="setting">
+      <div class="line">
+        <div class="label">Check the tablet for changes</div>
+        <select id="refresh" aria-label="Check the tablet for changes"></select>
+      </div>
+    </div>
+
+    <div class="setting">
+      <div class="line">
+        <div class="label">Look for updates<small>Once a day; you decide when to install</small></div>
+        <label class="switch"><input type="checkbox" id="checkUpdates" aria-label="Look for updates"><span></span></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Help</h2>
+    <div class="help">
+      <img src="/assets/tray.png" alt="The rM Drive menu in the top bar">
+      <ul>
+        <li>The <b>rM Drive icon</b> in the top bar opens the folder, syncs, controls backups and installs updates.</li>
+        <li>Open this page again with <b>Welcome &amp; setup</b> in that menu.</li>
+        <li><b>No icon in the top bar?</b> On GNOME, install the extension “AppIndicator and KStatusNotifierItem
+            Support”. Until then, this page opens every time rM Drive starts.</li>
+        <li>Something looks wrong? <a href="https://github.com/KlimaRitter/rmdrive/issues" target="_blank" rel="noopener">Tell us on GitHub</a>.</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>rM Drive <span id="version"></span> · not affiliated with reMarkable AS</footer>
 </main>
-<div id="toast" role="status" aria-live="polite"></div>
+<div id="saved" role="status" aria-live="polite">Saved</div>
 
 <script>
 const DATA = /*RMDRIVE_DATA*/null;
 let settings = DATA.settings;
 const $ = id => document.getElementById(id);
-let toastTimer;
+const HINTS = {
+  annot: 'Your handwriting drawn into the PDF. Best for reading and printing.',
+  orig: 'PDFs and EPUBs exactly as uploaded, without handwriting.',
+  raw: 'Everything the tablet stores, as a .zip. For copying whole documents.',
+};
+let savedTimer;
 
-function toast(text, bad) {
-  const t = $('toast');
-  t.textContent = text;
-  t.classList.toggle('bad', !!bad);
-  t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), bad ? 5000 : 1800);
+function showSaved() {
+  $('saved').classList.add('show');
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(() => $('saved').classList.remove('show'), 1500);
+}
+
+function banner(text) {
+  $('banner').textContent = text;
+  $('banner').classList.add('show');
+  for (const el of document.querySelectorAll('input, select, button')) el.disabled = true;
 }
 
 async function api(name, body) {
-  const resp = await fetch('/api/' + name, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-Rmdrive-Key': DATA.key},
-    body: JSON.stringify(body || {}),
-  });
+  let resp;
+  try {
+    resp = await fetch('/api/' + name, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-Rmdrive-Key': DATA.key},
+      body: JSON.stringify(body || {}),
+    });
+  } catch (error) {
+    banner('rM Drive is not running. Start it, then open this page again from its menu.');
+    throw error;
+  }
   const result = await resp.json().catch(() => ({}));
-  if (!resp.ok) throw new Error(result.error || 'Something went wrong');
+  if (resp.status === 403) {
+    banner('This page has expired. Open it again: rM Drive menu → Welcome & setup.');
+    throw new Error('expired');
+  }
+  if (!resp.ok) throw new Error(result.error || 'That did not work. Please try again.');
   return result;
 }
 
-async function save(changes) {
+async function save(changes, errorBox) {
+  if (errorBox) errorBox.classList.remove('show');
   try {
     settings = await api('save', changes);
-    render();
-    toast('Saved');
+    showSaved();
   } catch (error) {
-    toast(error.message, true);
-    render();
+    if (errorBox && error.message !== 'expired') {
+      errorBox.textContent = error.message;
+      errorBox.classList.add('show');
+    }
   }
+  render();
 }
 
 function render() {
   $('mountpoint').textContent = settings.mountpoint || '~/reMarkable';
   $('version').textContent = settings.version;
-  for (const el of document.querySelectorAll('.mode')) {
+  for (const el of document.querySelectorAll('.choice')) {
     const on = el.dataset.value === settings.mode;
     el.classList.toggle('on', on);
     el.querySelector('input').checked = on;
   }
   $('backupAuto').checked = settings.backup_auto;
   $('lastBackup').textContent = settings.backup_auto ? settings.last_backup : 'Off';
-  if (document.activeElement !== $('backupFolder')) $('backupFolder').value = settings.backup_folder;
+  if (document.activeElement !== $('backupFolder')) {
+    $('backupFolder').value = settings.backup_folder;
+    $('backupFolder').classList.remove('bad');
+  }
   $('autostart').checked = settings.autostart;
   $('autostart').disabled = !settings.autostart_available;
+  if (!settings.autostart_available) $('autostartNote').textContent = 'Not available on this system';
   $('refresh').value = String(settings.refresh_seconds);
   $('checkUpdates').checked = settings.check_updates;
 }
 
-for (const m of DATA.modes) {
+// Choices for how documents appear; the first is the recommended one
+DATA.modes.forEach((m, i) => {
   const label = document.createElement('label');
-  label.className = 'mode';
+  label.className = 'choice';
   label.dataset.value = m.value;
   const input = document.createElement('input');
   input.type = 'radio'; input.name = 'mode'; input.value = m.value;
   const text = document.createElement('div');
   const b = document.createElement('b'); b.textContent = m.label;
-  const span = document.createElement('span'); span.textContent = m.text;
-  text.append(b, span);
+  if (i === 0) { const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = 'Recommended'; tag.style.display = 'inline'; b.append(tag); }
+  const hint = document.createElement('span'); hint.textContent = HINTS[m.value] || m.text;
+  text.append(b, hint);
   label.append(input, text);
   input.addEventListener('change', () => save({mode: m.value}));
   $('modes').append(label);
-}
+});
 for (const r of DATA.refresh) {
   const o = document.createElement('option');
   o.value = String(r.value); o.textContent = r.label;
   $('refresh').append(o);
 }
-// An unusual value from config.ini still shows
 if (![...$('refresh').options].some(o => o.value === String(settings.refresh_seconds))) {
-  const o = document.createElement('option');
+  const o = document.createElement('option');   // An unusual value from config.ini
   o.value = String(settings.refresh_seconds);
   o.textContent = `Every ${settings.refresh_seconds} seconds`;
   $('refresh').append(o);
@@ -316,15 +310,28 @@ $('backupAuto').addEventListener('change', e => save({backup_auto: e.target.chec
 $('autostart').addEventListener('change', e => save({autostart: e.target.checked}));
 $('checkUpdates').addEventListener('change', e => save({check_updates: e.target.checked}));
 $('refresh').addEventListener('change', e => save({refresh_seconds: Number(e.target.value)}));
-$('backupFolder').addEventListener('change', e => save({backup_folder: e.target.value}));
+
+// The backup folder: checked here first, so mistakes are explained at once
+$('backupFolder').addEventListener('change', e => {
+  const value = e.target.value.trim();
+  const box = $('folderError');
+  if (!value.startsWith('/') && !value.startsWith('~')) {
+    e.target.classList.add('bad');
+    box.textContent = 'Please enter a full path, like ~/reMarkable-backup, or use Choose…';
+    box.classList.add('show');
+    return;
+  }
+  e.target.classList.remove('bad');
+  save({backup_folder: value}, box);
+});
 $('backupFolder').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
 $('chooseFolder').addEventListener('click', async () => {
   try {
     const {folder} = await api('choose-folder');
-    if (folder) await save({backup_folder: folder});
-  } catch (error) { toast(error.message, true); }
+    if (folder) await save({backup_folder: folder}, $('folderError'));
+  } catch (error) { /* shown in the banner */ }
 });
-$('openFolder').addEventListener('click', () => api('open-folder').catch(e => toast(e.message, true)));
+$('openFolder').addEventListener('click', () => api('open-folder').catch(() => {}));
 
 render();
 </script>

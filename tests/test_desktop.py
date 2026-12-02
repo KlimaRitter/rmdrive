@@ -372,6 +372,57 @@ def test_no_session_bus(monkeypatch, fresh_status):
     trio.run(main)
 
 
+def test_tray_available(session_bus, fresh_status):
+    """tray_available() says whether a tray host shows the icon, without
+    making rM Drive wait long when there is none."""
+    from rmdrive.desktop import Desktop
+
+    async def main():
+        async with trio.open_nursery() as nursery:
+            # No tray host on the bus (GNOME without the AppIndicator extension)
+            alone = Desktop(make_actions([]))
+            await nursery.start(alone.run)
+            start = trio.current_time()
+            assert await alone.tray_available() is False
+            assert trio.current_time() - start < 3
+            # With a tray host
+            host = Host()
+            await nursery.start(host.run)
+            shown = Desktop(make_actions([]))
+            shown.bus_name = 'org.kde.StatusNotifierItem-test-2'
+            await nursery.start(shown.run)
+            assert await shown.tray_available() is True
+            # --no-tray
+            assert await Desktop(make_actions([]), tray=False).tray_available() is False
+            nursery.cancel_scope.cancel()
+
+    trio.run(main)
+
+
+def test_tray_available_without_a_desktop_session(monkeypatch, fresh_status):
+    from rmdrive.desktop import Desktop
+    monkeypatch.setenv('DBUS_SESSION_BUS_ADDRESS', 'unix:path=/nonexistent/bus')
+
+    async def main():
+        async with trio.open_nursery() as nursery:
+            desktop = Desktop(make_actions([]))
+            await nursery.start(desktop.run)
+            start = trio.current_time()
+            assert await desktop.tray_available() is False
+            assert trio.current_time() - start < 1   # Known at once, no waiting
+            nursery.cancel_scope.cancel()
+
+    trio.run(main)
+
+
+def test_when_the_setup_page_opens():
+    fuse = pytest.importorskip('rmdrive.fuse')
+    assert fuse.welcome_needed(tray_shown=True, first=True)       # First start
+    assert not fuse.welcome_needed(tray_shown=True, first=False)  # Settings are in the tray
+    assert fuse.welcome_needed(tray_shown=False, first=False)     # The only way to the settings
+    assert fuse.welcome_needed(tray_shown=False, first=True)
+
+
 def test_desktop_entry_is_found_by_search():
     """The app menu entry carries search words, in English and German."""
     from rmdrive import service

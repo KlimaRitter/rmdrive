@@ -1238,6 +1238,13 @@ async def backup_on_changes():
         await trio.sleep(refresh_seconds() or 3600)
 
 
+def welcome_needed(tray_shown, first):
+    """Whether to open the setup page at start.  Without a tray icon the page
+    is the only way to the settings, so it opens at every start; with one,
+    only the first time."""
+    return first or not tray_shown
+
+
 async def run_pyfuse3(fs, options):
     from . import service
     from .preferences import Preferences, first_run, mark_shown
@@ -1320,10 +1327,7 @@ async def run_pyfuse3(fs, options):
                 open_folder(options.mountpoint)
             has_display = os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')
             if desktop and options.tray and has_display:
-                # Without a tray icon the page is the only way to the settings,
-                # so show it at every start; otherwise only the first time
-                no_tray = not await desktop.tray_available()
-                if no_tray or first_run():
+                if welcome_needed(await desktop.tray_available(), first_run()):
                     mark_shown()
                     await open_welcome()
 
