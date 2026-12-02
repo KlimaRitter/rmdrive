@@ -1,5 +1,5 @@
-# Copyright 2025 rMdrive contributors
-# This file is part of rMdrive and is distributed under the MIT license.
+# Copyright 2025 rM Drive contributors
+# This file is part of rM Drive and is distributed under the MIT license.
 
 """Index files of the reMarkable sync protocol.
 

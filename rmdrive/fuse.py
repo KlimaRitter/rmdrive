@@ -1,5 +1,5 @@
 # Copyright 2020-2021 Robert Schroll
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
 import argparse
 import collections
@@ -939,9 +939,9 @@ def parse_args():
     parser.add_argument('--no-notifications', dest='notifications', action='store_false',
                         help="Don't show desktop notifications")
     parser.add_argument('--autostart', choices=['on', 'off'],
-                        help="Start (or stop starting) rMdrive at login, then exit")
+                        help="Start (or stop starting) rM Drive at login, then exit")
     parser.add_argument('--menu-entry', choices=['on', 'off'],
-                        help="Add (or remove) rMdrive in the desktop's app menu, then exit")
+                        help="Add (or remove) rM Drive in the desktop's app menu, then exit")
     parser.add_argument('--logout', action='store_true',
                         help="Unmount, stop starting at login, and forget the login and "
                         "cached file list on this computer, then exit")
@@ -973,11 +973,11 @@ def set_autostart(options):
     try:
         if options.autostart == 'on':
             service.enable(options.mountpoint)
-            print(f'rMdrive will mount {options.mountpoint} when you log in.')
+            print(f'rM Drive will mount {options.mountpoint} when you log in.')
             print('To start it now:  systemctl --user start rmdrive')
         else:
             service.disable(stop=True)
-            print('rMdrive will no longer start at login.')
+            print('rM Drive will no longer start at login.')
     except (OSError, RuntimeError) as error:
         print(f'Could not change autostart: {error}', file=sys.stderr)
         return 1
@@ -999,7 +999,7 @@ def open_folder(path, token=None):
         subprocess.Popen(['xdg-open', path], stdout=subprocess.DEVNULL, env=env,
                          stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as error:
-        status.notify('rMdrive', f'Could not open the folder: {error}')
+        status.notify('rM Drive', f'Could not open the folder: {error}')
 
 
 def set_menu_entry(options):
@@ -1023,17 +1023,17 @@ def logout(options):
     try:
         service.disable(stop=True)
     except (OSError, RuntimeError) as error:
-        print(f'Could not stop the rMdrive service: {error}', file=sys.stderr)
+        print(f'Could not stop the rM Drive service: {error}', file=sys.stderr)
     if os.path.ismount(mountpoint):
         result = subprocess.run(['fusermount3', '-u', mountpoint], capture_output=True, text=True)
         if result.returncode != 0:
             print(f'Could not unmount {mountpoint}: {result.stderr.strip()}\n'
-                  'Close any programs using it (or quit rMdrive from its tray menu) and '
+                  'Close any programs using it (or quit rM Drive from its tray menu) and '
                   'try again.', file=sys.stderr)
             return 1
     for path in forget():
         print(f'Cleared {path}')
-    print('Logged out.  rMdrive will ask for a new one-time code next time.')
+    print('Logged out.  rM Drive will ask for a new one-time code next time.')
     print(REMINDER)
     return 0
 
@@ -1076,28 +1076,28 @@ async def check_for_updates():
         status.set_update(found)
         if found and found[0] != announced:
             announced = found[0]
-            status.notify('An update for rMdrive is available',
-                          'Install it from the rMdrive menu in the top bar.')
+            status.notify('An update for rM Drive is available',
+                          'Install it from the rM Drive menu in the top bar.')
         await trio.sleep(updates.CHECK_EVERY_SECONDS)
 
 
 async def install_update():
-    status.notify('Updating rMdrive…', 'This takes a moment.')
+    status.notify('Updating rM Drive…', 'This takes a moment.')
     try:
         process = await trio.to_thread.run_sync(updates.start_update)
     except Exception as error:
-        status.notify('rMdrive could not be updated', str(error), urgent=True)
+        status.notify('rM Drive could not be updated', str(error), urgent=True)
         return
     if process is None:
         return  # The service restarts itself with the new version
     output, _ = await trio.to_thread.run_sync(process.communicate)
     if process.returncode == 0:
         status.set_update(None)
-        status.notify('rMdrive was updated', 'Quit and start it again to use the new version.',
+        status.notify('rM Drive was updated', 'Quit and start it again to use the new version.',
                       sound='complete')
     else:
         last = (output or b'').decode('utf-8', 'replace').strip().splitlines()[-1:] or ['']
-        status.notify('rMdrive could not be updated', last[0], urgent=True)
+        status.notify('rM Drive could not be updated', last[0], urgent=True)
 
 
 _backing_up = False
@@ -1231,7 +1231,7 @@ async def run_pyfuse3(fs, options):
         try:
             url = await welcome.start(running['nursery'])
         except OSError as error:
-            status.notify('rMdrive', f'Could not show the welcome page: {error}', urgent=True)
+            status.notify('rM Drive', f'Could not show the welcome page: {error}', urgent=True)
             return
         open_folder(url, token)
 
@@ -1255,9 +1255,9 @@ async def run_pyfuse3(fs, options):
                 from .cloud.logout import REMINDER, logout as forget
                 confirmed = await trio.to_thread.run_sync(
                     ask_question, 'Log out of the reMarkable Cloud?\n\n'
-                    'This unmounts the folder, stops rMdrive starting at login, and '
+                    'This unmounts the folder, stops rM Drive starting at login, and '
                     'forgets the login on this computer.  You will need a new one-time '
-                    'code to use rMdrive again.')
+                    'code to use rM Drive again.')
                 if not confirmed:
                     return
                 try:
@@ -1307,7 +1307,7 @@ async def run_pyfuse3(fs, options):
         _auto_backup[0] = get_config('backup')['auto']
         nursery.start_soon(backup_on_changes)
         if updates.updated_since_last_run():
-            status.notify('rMdrive was updated', 'You are using the newest version.')
+            status.notify('rM Drive was updated', 'You are using the newest version.')
         await fuse.main()
         nursery.cancel_scope.cancel()
 

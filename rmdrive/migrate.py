@@ -1,6 +1,6 @@
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
-"""Moving an installation over from RMfuse, rMdrive's former name.
+"""Moving an installation over from RMfuse, rM Drive's former name.
 
 Run at every start (it only does something once): the login and settings
 move from ~/.config/rmfuse to ~/.config/rmdrive, start at login and the app
@@ -98,7 +98,7 @@ def switch_autostart(default_mountpoint):
         path.unlink()
         subprocess.run(['systemctl', '--user', 'daemon-reload'], capture_output=True)
     except (OSError, RuntimeError) as error:
-        log.warning(f'Could not switch start at login to rMdrive: {error}')
+        log.warning(f'Could not switch start at login to rM Drive: {error}')
         return False
     log.info('Start at login now uses rmdrive.service')
     return True
@@ -118,7 +118,7 @@ def switch_menu_entry():
     try:
         service.install_menu_entry()
     except OSError as error:
-        log.warning(f'Could not add rMdrive to the app menu: {error}')
+        log.warning(f'Could not add rM Drive to the app menu: {error}')
     return True
 
 

@@ -1,5 +1,5 @@
 # Copyright 2020-2021 Robert Schroll
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
 """Documents and folders in the reMarkable Cloud."""
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Install (or update) rMdrive, formerly RMfuse, from source.
+# Install (or update) rM Drive, formerly RMfuse, from source.
 #
 #   curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash
 #
 # Supports Arch, Debian/Ubuntu, Fedora and openSUSE (and their derivatives).  It:
 #   1. installs FUSE 3, a C toolchain, git and Python with your package manager
-#   2. downloads rMdrive to ~/.local/share/rmdrive (or updates it there)
+#   2. downloads rM Drive to ~/.local/share/rmdrive (or updates it there)
 #   3. builds it in its own Python environment (with Python 3.12 through uv
 #      if your system Python is older than 3.10)
 #   4. links the `rmdrive` command into ~/.local/bin
@@ -23,7 +23,7 @@
 #
 # Run with --update to update an existing installation in place, without
 # installing system packages (so without asking for a password); add
-# --restart to restart the rMdrive service afterwards.  rMdrive's tray menu
+# --restart to restart the rM Drive service afterwards.  rM Drive's tray menu
 # uses this.
 
 set -euo pipefail
@@ -32,7 +32,7 @@ REPO="${RMDRIVE_REPO:-${RMFUSE_REPO:-https://github.com/KlimaRitter/rmdrive.git}
 BRANCH="${RMDRIVE_BRANCH:-${RMFUSE_BRANCH:-master}}"
 DIR="${RMDRIVE_DIR:-${RMFUSE_DIR:-$HOME/.local/share/rmdrive}}"
 BIN="${RMDRIVE_BIN:-${RMFUSE_BIN:-$HOME/.local/bin}}"
-# Where RMfuse, rMdrive's former name, was installed
+# Where RMfuse, rM Drive's former name, was installed
 OLD_DIR="$HOME/.local/share/rmfuse"
 # Used only when the system Python is too old
 FALLBACK_PYTHON=3.12
@@ -52,7 +52,7 @@ for arg in "$@"; do
 done
 
 record_install() {
-    # Lets rMdrive know which version is installed, to look for updates
+    # Lets rM Drive know which version is installed, to look for updates
     local commit
     commit="$(git -C "$DIR/src" rev-parse HEAD 2>/dev/null || true)"
     printf '{"repo": "%s", "branch": "%s", "commit": "%s", "dir": "%s"}\n' \
@@ -62,33 +62,33 @@ record_install() {
 
 if [ "$UPDATE" = 1 ]; then
     [ -x "$DIR/venv/bin/python" ] && [ -d "$DIR/src/.git" ] ||
-        fail "rMdrive isn't installed in $DIR; run the installer without --update"
-    step "Updating rMdrive ($BRANCH)"
+        fail "rM Drive isn't installed in $DIR; run the installer without --update"
+    step "Updating rM Drive ($BRANCH)"
     git -C "$DIR/src" fetch --depth 1 origin "$BRANCH"
     git -C "$DIR/src" checkout -q -B "$BRANCH" FETCH_HEAD
-    # Upgrade in place: rMdrive may be running from this environment
+    # Upgrade in place: rM Drive may be running from this environment
     if [ -x "$DIR/venv/bin/pip" ]; then
-        # rmrl is no longer used, and rmfuse is rMdrive's former name; remove
-        # them first, so they don't take any of rMdrive's files with them
+        # rmrl is no longer used, and rmfuse is rM Drive's former name; remove
+        # them first, so they don't take any of rM Drive's files with them
         "$DIR/venv/bin/pip" uninstall --quiet --yes rmrl rmfuse >/dev/null 2>&1 || true
         "$DIR/venv/bin/pip" install --quiet --upgrade "$DIR/src[pyfuse3]" &&
             "$DIR/venv/bin/pip" install --quiet --force-reinstall --no-deps "$DIR/src" ||
-            fail "could not update rMdrive"
+            fail "could not update rM Drive"
     else
         uv="$(command -v uv || echo "$DIR/uv-env/bin/uv")"
-        [ -x "$uv" ] || fail "could not find the tool to update rMdrive; run the full installer"
+        [ -x "$uv" ] || fail "could not find the tool to update rM Drive; run the full installer"
         "$uv" pip uninstall --quiet --python "$DIR/venv/bin/python" rmrl rmfuse >/dev/null 2>&1 || true
         "$uv" pip install --quiet --upgrade --python "$DIR/venv/bin/python" "$DIR/src[pyfuse3]" &&
             "$uv" pip install --quiet --python "$DIR/venv/bin/python" --reinstall-package rmdrive \
                 "$DIR/src" ||
-            fail "could not update rMdrive"
+            fail "could not update rM Drive"
     fi
     record_install
     mkdir -p "$BIN"
     ln -sf "$DIR/venv/bin/rmdrive" "$BIN/rmdrive"
     ln -sf "$DIR/venv/bin/rmdrive" "$BIN/rmfuse"   # The old name keeps working
     "$DIR/venv/bin/rmdrive" --menu-entry on >/dev/null 2>&1 || true
-    echo "rMdrive is updated to $(git -C "$DIR/src" rev-parse --short HEAD)."
+    echo "rM Drive is updated to $(git -C "$DIR/src" rev-parse --short HEAD)."
     if [ "$RESTART" = 1 ]; then
         # Right after the rename, the running copy may still be the old service
         for unit in rmdrive rmfuse; do
@@ -101,7 +101,7 @@ if [ "$UPDATE" = 1 ]; then
 fi
 
 if [ "${1:-}" = "--uninstall" ]; then
-    step "Removing rMdrive"
+    step "Removing rM Drive"
     for m in "$HOME/reMarkable" "$HOME/remarkable"; do
         if mountpoint -q "$m" 2>/dev/null; then
             fail "$m is still mounted; run: fusermount3 -u $m"
@@ -124,7 +124,7 @@ fi
 
 if [ "$(id -u)" -eq 0 ]; then
     SUDO=""
-    echo "Note: running as root; rMdrive will be installed for root only."
+    echo "Note: running as root; rM Drive will be installed for root only."
 elif command -v sudo >/dev/null; then
     SUDO="sudo"
 else
@@ -154,7 +154,7 @@ PYTHON="$(command -v python3 || command -v python || true)"
 [ -n "$PYTHON" ] || fail "Python was not found after installing it"
 
 # 2. Code --------------------------------------------------------------------
-step "Downloading rMdrive ($BRANCH)"
+step "Downloading rM Drive ($BRANCH)"
 if [ -d "$DIR/src/.git" ]; then
     git -C "$DIR/src" fetch --depth 1 origin "$BRANCH"
     git -C "$DIR/src" checkout -q -B "$BRANCH" FETCH_HEAD
@@ -194,23 +194,23 @@ build_with_uv() {
 }
 
 if "$PYTHON" -c 'import sys; sys.exit(sys.version_info[:2] < (3, 10))'; then
-    step "Building rMdrive with $("$PYTHON" --version)"
+    step "Building rM Drive with $("$PYTHON" --version)"
     if ! build_with_system_python; then
         step "That did not work; trying again with Python $FALLBACK_PYTHON"
-        build_with_uv || fail "could not build rMdrive; please send the messages above"
+        build_with_uv || fail "could not build rM Drive; please send the messages above"
     fi
 else
-    step "Building rMdrive with Python $FALLBACK_PYTHON (your $("$PYTHON" --version) is too old)"
-    build_with_uv || fail "could not build rMdrive; please send the messages above"
+    step "Building rM Drive with Python $FALLBACK_PYTHON (your $("$PYTHON" --version) is too old)"
+    build_with_uv || fail "could not build rM Drive; please send the messages above"
 fi
 
 # 4. Command -----------------------------------------------------------------
-# Replace RMfuse, rMdrive's former name: stop it and remove its copy.  rMdrive
+# Replace RMfuse, rM Drive's former name: stop it and remove its copy.  rM Drive
 # takes over its login, settings, start at login and app menu entry when it
 # first runs.
 was_running=0
 if [ -d "$OLD_DIR" ] && [ "$OLD_DIR" != "$DIR" ]; then
-    step "Replacing RMfuse with rMdrive (your login and settings are kept)"
+    step "Replacing RMfuse with rM Drive (your login and settings are kept)"
     if systemctl --user is-active --quiet rmfuse 2>/dev/null; then
         was_running=1
         systemctl --user stop rmfuse || true
@@ -223,12 +223,12 @@ ln -sf "$DIR/venv/bin/rmdrive" "$BIN/rmdrive"
 ln -sf "$DIR/venv/bin/rmdrive" "$BIN/rmfuse"   # The old name keeps working
 version="$("$BIN/rmdrive" --version)" || fail "rmdrive was installed but does not run"
 record_install
-"$BIN/rmdrive" --menu-entry on >/dev/null || echo "Note: could not add rMdrive to the app menu."
+"$BIN/rmdrive" --menu-entry on >/dev/null || echo "Note: could not add rM Drive to the app menu."
 
 if [ "$was_running" = 1 ] && systemctl --user is-enabled --quiet rmdrive 2>/dev/null; then
     systemctl --user start rmdrive || true
 fi
-printf '\n%srMdrive %s is installed.%s\n' "$green" "$version" "$reset"
+printf '\n%srM Drive %s is installed.%s\n' "$green" "$version" "$reset"
 echo "You'll find it as \"rM Drive\" in your app menu."
 case ":$PATH:" in
     *":$BIN:"*) cmd=rmdrive ;;
@@ -253,5 +253,5 @@ To mount it automatically whenever you log in:
     $cmd --autostart on
     systemctl --user start rmdrive
 
-To update later, run this installer again.  To remove rMdrive, run it with --uninstall.
+To update later, run this installer again.  To remove rM Drive, run it with --uninstall.
 EOF

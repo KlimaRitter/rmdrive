@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Welcome to rMdrive</title>
+<title>Welcome to rM Drive</title>
 <link rel="icon" href="/assets/rmdrive.svg">
 <style>
 @font-face { font-family: "Source Serif 4"; src: url(/assets/source-serif-4-latin-400-normal.woff2) format("woff2"); font-weight: 400; }
@@ -126,7 +126,7 @@ button.primary { background: var(--accent); color: var(--accent-text); font-weig
 <main>
   <header>
     <img src="/assets/rmdrive.svg" alt="">
-    <h1>Welcome to rMdrive</h1>
+    <h1>Welcome to rM Drive</h1>
     <p>Your reMarkable documents, as a folder on this computer.</p>
   </header>
 
@@ -134,7 +134,7 @@ button.primary { background: var(--accent); color: var(--accent-text); font-weig
     <div class="card">
       <h2>Your files</h2>
       <p>Everything in your reMarkable Cloud appears in <code id="mountpoint"></code>,
-         in the same folders as on the tablet. Open it from the rMdrive icon in the top bar.</p>
+         in the same folders as on the tablet. Open it from the rM Drive icon in the top bar.</p>
       <ul class="plain">
         <li><b>Upload:</b> drag a PDF or EPUB into the folder to send it to your tablet.</li>
         <li><b>Download:</b> drag a document out to get it as a PDF, with your handwriting drawn in.</li>
@@ -148,7 +148,7 @@ button.primary { background: var(--accent); color: var(--accent-text); font-weig
   <section>
     <div class="card">
       <h2>How documents appear</h2>
-      <p class="dim">You can switch at any time in the menu; this is what rMdrive starts with.</p>
+      <p class="dim">You can switch at any time in the menu; this is what rM Drive starts with.</p>
       <div class="modes" id="modes"></div>
       <div class="shot"><img src="/assets/annotations.png" alt="A PDF with handwriting drawn in"></div>
       <div class="caption">“PDF with handwriting”: your notes, highlights and the page template, drawn into the PDF.</div>
@@ -158,7 +158,7 @@ button.primary { background: var(--accent); color: var(--accent-text); font-weig
   <section>
     <div class="card">
       <h2>Backups</h2>
-      <p>rMdrive can keep a copy of every document on this computer. Whenever something changes on
+      <p>rM Drive can keep a copy of every document on this computer. Whenever something changes on
          the tablet, the changed documents are saved again, so the backup stays up to date.</p>
       <p>Each document is saved as one <b>.zip</b> file, in the same folders as on the tablet. It holds
          everything the tablet stores:</p>
@@ -188,12 +188,12 @@ button.primary { background: var(--accent); color: var(--accent-text); font-weig
 
   <section>
     <div class="card">
-      <h2>The rMdrive menu</h2>
-      <p>The icon in the top bar shows what rMdrive is doing: green when everything is in sync,
+      <h2>The rM Drive menu</h2>
+      <p>The icon in the top bar shows what rM Drive is doing: green when everything is in sync,
          blue while it works, red if something is wrong. Its menu opens the folder, controls
          backups and installs updates.</p>
       <div class="shot" style="max-width:420px;margin-left:auto;margin-right:auto">
-        <img src="/assets/tray.png" alt="The rMdrive menu in the top bar"></div>
+        <img src="/assets/tray.png" alt="The rM Drive menu in the top bar"></div>
       <p class="dim">You can open this page again from <b>Welcome &amp; setup</b> in that menu.</p>
     </div>
   </section>
@@ -222,7 +222,7 @@ button.primary { background: var(--accent); color: var(--accent-text); font-weig
     <h2>You’re all set</h2>
     <p>Changes are saved as you make them.</p>
     <button class="primary" id="openFolder" type="button">Open reMarkable folder</button>
-    <p class="dim" style="font-size:14px;margin-top:22px">rMdrive <span id="version"></span> ·
+    <p class="dim" style="font-size:14px;margin-top:22px">rM Drive <span id="version"></span> ·
       not affiliated with reMarkable AS</p>
   </section>
 </main>
@@ -246,7 +246,7 @@ function toast(text, bad) {
 async function api(name, body) {
   const resp = await fetch('/api/' + name, {
     method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-rMdrive-Key': DATA.key},
+    headers: {'Content-Type': 'application/json', 'X-Rmdrive-Key': DATA.key},
     body: JSON.stringify(body || {}),
   });
   const result = await resp.json().catch(() => ({}));

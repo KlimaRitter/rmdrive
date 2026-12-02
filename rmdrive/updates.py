@@ -1,9 +1,9 @@
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
 """Noticing and installing updates.
 
-The installer records where rMdrive came from (repository, branch and commit)
-in rmdrive-install.json in its environment.  Once a day, rMdrive asks GitHub
+The installer records where rM Drive came from (repository, branch and commit)
+in rmdrive-install.json in its environment.  Once a day, rM Drive asks GitHub
 for the newest commit on that branch, and offers an update if it differs.
 The update runs the installer's --update mode, which needs no password.
 """
@@ -27,7 +27,7 @@ GITHUB_RE = re.compile(r'github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$')
 
 
 def install_info():
-    """What the installer recorded, or None if rMdrive wasn't installed by it."""
+    """What the installer recorded, or None if rM Drive wasn't installed by it."""
     info = None
     # rmfuse-install.json: written by the installer before the rename
     for name in ('rmdrive-install.json', 'rmfuse-install.json'):
@@ -80,12 +80,12 @@ async def latest(info, transport=None):
 
 
 def start_update():
-    """Start updating in the background.  Under the rMdrive service, the update
-    runs as a separate unit, so it survives the restart of rMdrive.  Returns
+    """Start updating in the background.  Under the rM Drive service, the update
+    runs as a separate unit, so it survives the restart of rM Drive.  Returns
     the process, or None when systemd runs it."""
     info = install_info()
     if info is None:
-        raise RuntimeError('rMdrive was not installed with the installer')
+        raise RuntimeError('rM Drive was not installed with the installer')
     script = Path(info['dir']) / 'src' / 'install.sh'
     env = dict(os.environ, RMDRIVE_DIR=info['dir'], RMDRIVE_BRANCH=info.get('branch', 'master'),
                RMDRIVE_REPO=info.get('repo', ''))
@@ -110,7 +110,7 @@ def last_seen_file():
 
 
 def updated_since_last_run():
-    """True if the installed commit differs from the last time rMdrive ran
+    """True if the installed commit differs from the last time rM Drive ran
     (and remember the current one)."""
     info = install_info()
     if info is None:

@@ -1,4 +1,4 @@
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
 """Check how the cloud addresses index files, before uploading anything.
 
@@ -6,7 +6,7 @@ Usage: python -m rmdrive.cloud.checkhash
 
 Reads (never writes) the root index and a few document indices, and reports
 whether each is stored under the hash of its text or under the hash of its
-entries, which is what rMdrive computes when uploading.  Prints only hashes
+entries, which is what rM Drive computes when uploading.  Prints only hashes
 and counts, no document names.
 """
 
@@ -30,9 +30,9 @@ async def main():
         results.append(check(f'document index ({entry.subfiles} files)', entry.hash, doc))
     print()
     if all(r == 'entries' for r in results):
-        print('RESULT: entries-hash everywhere; uploads will match what rMdrive computes.')
+        print('RESULT: entries-hash everywhere; uploads will match what rM Drive computes.')
     elif all(r == 'text' for r in results):
-        print('RESULT: text-hash everywhere; rMdrive needs a change before uploading.')
+        print('RESULT: text-hash everywhere; rM Drive needs a change before uploading.')
     else:
         print(f'RESULT: mixed ({results}); please send this output.')
 

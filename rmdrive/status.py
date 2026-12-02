@@ -1,6 +1,6 @@
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
-"""What rMdrive is doing, for the tray icon and desktop notifications.
+"""What rM Drive is doing, for the tray icon and desktop notifications.
 
 The filesystem reports activity and events here; listeners (the tray icon,
 the notifier) are told about changes.  Everything runs in one trio loop, so
@@ -95,7 +95,7 @@ class Status:
         self.message = message
         self._changed()
         if notify:
-            self.notify('rMdrive problem', message, urgent=True, key=message)
+            self.notify('rM Drive problem', message, urgent=True, key=message)
 
     @contextlib.contextmanager
     def busy(self, description):

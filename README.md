@@ -1,4 +1,4 @@
-# rMdrive
+# rM Drive
 
 *Formerly RMfuse.*
 
@@ -7,7 +7,7 @@
   <br><sub>16 seconds · click for the video with sound</sub>
 </p>
 
-rMdrive shows your reMarkable Cloud as an ordinary folder on your computer,
+rM Drive shows your reMarkable Cloud as an ordinary folder on your computer,
 so moving files to and from your tablet is as easy as with a USB stick:
 
 - **Upload:** drag a PDF or EPUB into the folder, and it's on your
@@ -56,21 +56,21 @@ original design, the filesystem layer and the ideas behind it are Robert
 Schroll's work.
 
 As it grew beyond a filesystem, with a tray icon, backups and a setup page,
-the fork was renamed **rMdrive**, to tell it apart from the original RMfuse,
+the fork was renamed **rM Drive**, to tell it apart from the original RMfuse,
 whose packages on PyPI and in the AUR no longer work. The `rmfuse` command
-still works as another name for `rmdrive`, and installing rMdrive replaces
+still works as another name for `rmdrive`, and installing rM Drive replaces
 an RMfuse installation, keeping its login and settings.
 
 ## What's new in this fork
 
-- **Works with the current reMarkable Cloud.** rMdrive includes its own client
+- **Works with the current reMarkable Cloud.** rM Drive includes its own client
   for the sync protocol the reMarkable apps have used since 2023, replacing
   rmcl.
 - **Handwriting from current tablet software.** Annotations made with
-  reMarkable software 3.0 and later use a new file format, which rMdrive draws
+  reMarkable software 3.0 and later use a new file format, which rM Drive draws
   with its own renderer, built on [rmscene](https://github.com/ricklupton/rmscene).
   The same renderer draws the older format too, so rmrl is no longer needed
-  and rMdrive runs on any current Python.
+  and rM Drive runs on any current Python.
 - **Desktop integration:** a tray icon, notifications, start at login and an
   app menu entry.
 - **Better behaviour in file managers:** moving to the trash, creating folders,
@@ -99,10 +99,10 @@ copied, moved, renamed and deleted like any other file:
 
 | Your handwriting, drawn into the PDF | The tray menu |
 |---|---|
-| <img src="docs/screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note, a highlighter mark and a highlighted text selection" width="420"> | <img src="docs/screenshots/tray-menu.png" alt="The rMdrive tray menu in GNOME: a status line with a green check, Open reMarkable folder, Sync now, Install update with a blue icon, Settings, and Quit and unmount" width="300"> |
+| <img src="docs/screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note, a highlighter mark and a highlighted text selection" width="420"> | <img src="docs/screenshots/tray-menu.png" alt="The rM Drive tray menu in GNOME: a status line with a green check, Open reMarkable folder, Sync now, Install update with a blue icon, Settings, and Quit and unmount" width="300"> |
 
 The screenshots use made-up sample documents. The annotated page, the
-terminal and the page previews show real output from rMdrive. The Files windows
+terminal and the page previews show real output from rM Drive. The Files windows
 and the tray menu are illustrations of how GNOME shows them; other desktops
 show them in their own style.
 
@@ -134,13 +134,13 @@ It:
 
 1. installs FUSE 3, a C compiler, git and Python with your package manager
    (asking for your password),
-2. downloads rMdrive to `~/.local/share/rmdrive`,
+2. downloads rM Drive to `~/.local/share/rmdrive`,
 3. builds it in its own Python environment, with your system's Python (3.10
    or newer),
 4. puts the `rmdrive` command in `~/.local/bin`, and adds **rM Drive**
    to your app menu.
 
-Run it again to update. To remove rMdrive, with its app menu entry and
+Run it again to update. To remove rM Drive, with its app menu entry and
 autostart:
 
 ```
@@ -173,14 +173,14 @@ original RMfuse but have not been tested with this version.
 rmdrive ~/reMarkable
 ```
 
-The folder is created if needed. The first time, rMdrive asks for a one-time
+The folder is created if needed. The first time, rM Drive asks for a one-time
 code from <https://my.remarkable.com/device/desktop/connect>. Log in there with
 the account your tablet uses and type the code in. Without a terminal, for
-example when started from the app menu, rMdrive opens that page in your
-browser and asks for the code in a small window. rMdrive keeps its login in
+example when started from the app menu, rM Drive opens that page in your
+browser and asks for the code in a small window. rM Drive keeps its login in
 `~/.config/rmdrive/auth.json`.
 
-Your files now appear in `~/reMarkable`. Use `-v` or `-vv` to see what rMdrive
+Your files now appear in `~/reMarkable`. Use `-v` or `-vv` to see what rM Drive
 is doing. To stop it, use the tray menu, or:
 
 ```
@@ -189,13 +189,13 @@ fusermount3 -u ~/reMarkable
 
 ### Welcome and setup
 
-The first time rMdrive starts, it opens a welcome page in your browser. It
-explains what rMdrive does and lets you choose the main settings: how
+The first time rM Drive starts, it opens a welcome page in your browser. It
+explains what rM Drive does and lets you choose the main settings: how
 documents appear, backups, starting at login and how often to check for
 changes. Changes apply at once. Open it again with **Welcome & setup** in
 the tray menu.
 
-The page is served by rMdrive itself and only this computer can reach it. Its
+The page is served by rM Drive itself and only this computer can reach it. Its
 address holds a random key, and it stops after half an hour without use.
 
 ### Start at login
@@ -206,7 +206,7 @@ systemctl --user start rmdrive
 ```
 
 This sets up a systemd user service that mounts `~/reMarkable` when you log
-in and restarts rMdrive if it crashes. `rmdrive --autostart off` undoes it, and
+in and restarts rM Drive if it crashes. `rmdrive --autostart off` undoes it, and
 `journalctl --user -u rmdrive` shows its log. The **Start at login** switch in
 the tray menu does the same.
 
@@ -219,7 +219,7 @@ rmdrive --logout
 This unmounts the folder, turns off start at login, and deletes the saved
 login and the cached file list (which contains your document names) from this
 computer. **Log out…** in the tray menu does the same, after asking for
-confirmation. Using rMdrive again then needs a new one-time code.
+confirmation. Using rM Drive again then needs a new one-time code.
 
 The reMarkable Cloud gives apps no way to log themselves out, so the computer
 stays listed among your devices on [my.remarkable.com](https://my.remarkable.com)
@@ -227,23 +227,23 @@ until you remove it there.
 
 ### Tray icon and notifications
 
-In a desktop session, rMdrive shows an icon in the system tray. It shows
-whether rMdrive is connected, busy or having trouble. Its menu:
+In a desktop session, rM Drive shows an icon in the system tray. It shows
+whether rM Drive is connected, busy or having trouble. Its menu:
 
 - **Open reMarkable folder** and **Sync now**
 - **Install update**, when a new version is available
 - **Settings**: how to show documents, **Start at login** and **Log out…**
 - **Quit and unmount**
 
-rMdrive also shows notifications when uploads finish or fail, when a large
+rM Drive also shows notifications when uploads finish or fail, when a large
 document is taking a while to open, or when the cloud can't be reached.
 
 ### Updates
 
-When rMdrive was installed with the installer, it checks GitHub once a day for
+When rM Drive was installed with the installer, it checks GitHub once a day for
 a newer version. If there is one, you get a notification, and **Install
 update** appears in the tray menu. Installing needs no password: it only
-updates rMdrive itself, then restarts it. To update from a terminal instead,
+updates rM Drive itself, then restarts it. To update from a terminal instead,
 run the installer again. To turn the check off, set `check = false` in the
 `[updates]` section of the config file.
 
@@ -254,7 +254,7 @@ needs the "AppIndicator and KStatusNotifierItem Support" extension (on Arch:
 
 ### Modes
 
-rMdrive can show your documents in four ways. Choose one with `-m`, the tray
+rM Drive can show your documents in four ways. Choose one with `-m`, the tray
 menu, or by writing to the `.mode` file at the top of the folder.
 
 | Mode | Shows |
@@ -270,7 +270,7 @@ annot
 ~/reMarkable $ echo orig > .mode
 ```
 
-rMdrive checks the cloud for changes every minute. Writing `refresh` to
+rM Drive checks the cloud for changes every minute. Writing `refresh` to
 `.mode`, or choosing **Sync now** in the tray menu, does it right
 away.
 
@@ -306,7 +306,7 @@ accounts.
 
 ### Backups
 
-While rMdrive runs, it keeps a backup of every document in
+While rM Drive runs, it keeps a backup of every document in
 `~/reMarkable-backup`: whenever its regular check of the cloud (every minute)
 finds changes, the changed documents are saved. It only tells you if
 something goes wrong. The **Backups** submenu in the tray shows when the
@@ -323,12 +323,12 @@ To back up once without mounting, for example to a USB stick, run
 rmdrive --backup /media/usb/remarkable
 ```
 
-To restore a document, copy its `.zip` into the rMdrive folder (see above);
+To restore a document, copy its `.zip` into the rM Drive folder (see above);
 reMarkable's own apps can also import it.
 
 ### Faster reopening
 
-Documents rMdrive has prepared (PDFs with handwriting drawn in, downloads and
+Documents rM Drive has prepared (PDFs with handwriting drawn in, downloads and
 raw zips) are kept in `~/.cache/rmdrive/rendered`. Opening one again is
 instant, until it changes on the tablet. Each copy is tied to the document's
 exact version and to your rendering settings, so an outdated copy is never
@@ -353,10 +353,10 @@ create it with the defaults. Among them:
 
 ## Known limitations
 
-- **Page templates:** rMdrive draws lined, grid, dotted, margin and
+- **Page templates:** rM Drive draws lined, grid, dotted, margin and
   checklist pages with the same spacing as the tablet. reMarkable's template
   files live on the tablet, not in the cloud, and can't be included with
-  rMdrive. To have every template drawn exactly as on the tablet, including
+  rM Drive. To have every template drawn exactly as on the tablet, including
   planners, storyboards and music sheets, copy the folder
   `/usr/share/remarkable/templates` from the tablet (over SSH: Settings → Help
   → Copyrights and licenses shows the address and password) to
@@ -374,14 +374,14 @@ create it with the defaults. Among them:
 ## Troubleshooting
 
 - `journalctl --user -u rmdrive` shows the log of the autostart service. For
-  rMdrive started by hand, use `rmdrive -v ~/reMarkable` and watch the terminal.
-- `python -m rmdrive.diagnose DOCUMENT.zip`, run with rMdrive's own Python
+  rM Drive started by hand, use `rmdrive -v ~/reMarkable` and watch the terminal.
+- `python -m rmdrive.diagnose DOCUMENT.zip`, run with rM Drive's own Python
   (`~/.local/share/rmdrive/venv/bin/python` after using the installer), prints
   page sizes, layout settings and where the handwriting is on each page. It
   helps when annotations appear in the wrong place, and doesn't print the
   document's text. Get the `.zip` from `raw` mode.
 - `python -m rmdrive.cloud.checkhash` checks, without changing anything, that
-  rMdrive addresses files the same way your cloud does.
+  rM Drive addresses files the same way your cloud does.
 
 ## Development
 
@@ -400,10 +400,10 @@ poetry run pytest
 - **Robert Schroll**, author of the original RMfuse, rmcl and rmrl, and their
   contributors.
 - [rmrl](https://github.com/rschroll/rmrl) drew annotations in earlier versions;
-  rMdrive still places old-format handwriting on PDF pages the way it worked
+  rM Drive still places old-format handwriting on PDF pages the way it worked
   out.
 - [rmscene](https://github.com/ricklupton/rmscene) by Rick Lupton reads the
-  current handwriting format. rMdrive's pen styles are adapted from
+  current handwriting format. rM Drive's pen styles are adapted from
   [rmc](https://github.com/ricklupton/rmc), which took them from
   [maxio](https://github.com/lschwetlick/maxio).
 - [jeepney](https://gitlab.com/takluyver/jeepney) provides the D-Bus connection
@@ -413,7 +413,7 @@ poetry run pytest
 
 ## Trademarks
 
-reMarkable® is a registered trademark of reMarkable AS. rMdrive is not
+reMarkable® is a registered trademark of reMarkable AS. rM Drive is not
 affiliated with, or endorsed by, reMarkable AS. The use of "reMarkable" in
 this work refers to the company's e-paper tablet product(s).
 
@@ -421,12 +421,12 @@ this work refers to the company's e-paper tablet product(s).
 
 Copyright 2020–2021 Robert Schroll, and contributors to this fork.
 
-rMdrive is released under the MIT license. See [LICENSE.txt](LICENSE.txt) for
+rM Drive is released under the MIT license. See [LICENSE.txt](LICENSE.txt) for
 details.
 
 ## Disclaimer of warranty
 
-rMdrive is provided without any warranty. Users accept the risk of damages,
+rM Drive is provided without any warranty. Users accept the risk of damages,
 including the loss of data on their local system, on their reMarkable
 device, and in the reMarkable Cloud.
 

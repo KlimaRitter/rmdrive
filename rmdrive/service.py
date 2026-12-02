@@ -1,6 +1,6 @@
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
-"""Starting rMdrive at login, as a systemd user service."""
+"""Starting rM Drive at login, as a systemd user service."""
 
 import os
 import shutil
@@ -18,7 +18,7 @@ def unit_path():
 
 
 def _rmdrive_command():
-    """The command that runs this rMdrive, preferring the stable link that the
+    """The command that runs this rM Drive, preferring the stable link that the
     installer puts in ~/.local/bin."""
     link = Path.home() / '.local' / 'bin' / 'rmdrive'
     if link.exists():
@@ -33,7 +33,7 @@ def unit_text(mountpoint):
     mountpoint = str(Path(mountpoint).expanduser().resolve())
     fusermount = shutil.which('fusermount3') or shutil.which('fusermount') or 'fusermount3'
     return f"""[Unit]
-Description=rMdrive: reMarkable Cloud as a folder
+Description=rM Drive: reMarkable Cloud as a folder
 Documentation=https://github.com/KlimaRitter/rmdrive
 After=graphical-session.target network-online.target
 PartOf=graphical-session.target

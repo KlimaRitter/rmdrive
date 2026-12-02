@@ -1,10 +1,10 @@
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
 """The settings offered in the welcome and setup screens.
 
 The welcome page (in the browser) reads and changes settings through
 `Preferences`, which saves them in config.ini and applies them to the
-running rMdrive straight away.
+running rM Drive straight away.
 """
 
 import logging

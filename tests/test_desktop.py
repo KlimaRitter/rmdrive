@@ -243,7 +243,7 @@ def test_tray_and_notifications(session_bus, fresh_status):
             assert bytes(welcome['icon-data'][1]) == \
                 (Path(desktop_mod.__file__).parent / 'icons/menu/welcome.png').read_bytes()
             await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
-                            (find(layout, 'About rMdrive')[0], 'clicked', ('s', ''), 0))
+                            (find(layout, 'About rM Drive')[0], 'clicked', ('s', ''), 0))
             await trio.sleep(0.05)
             assert log[-1] == 'about None'
             assert find(layout, 'Welcome & setup (dialogs)…') is None
@@ -252,7 +252,7 @@ def test_tray_and_notifications(session_bus, fresh_status):
             fresh_status.error('Cannot reach the reMarkable Cloud')
             with trio.fail_after(5):
                 await host.notified.wait()
-            assert host.notifications == [['rMdrive problem', 'Cannot reach the reMarkable Cloud']]
+            assert host.notifications == [['rM Drive problem', 'Cannot reach the reMarkable Cloud']]
             props = (await host.call('/StatusNotifierItem', 'org.freedesktop.DBus.Properties',
                                      'GetAll', 's', ('org.kde.StatusNotifierItem',)))[0]
             assert props['Status'][1] == 'NeedsAttention'

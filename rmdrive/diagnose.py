@@ -1,10 +1,10 @@
-# This file is part of rMdrive and is distributed under the MIT license.
+# This file is part of rM Drive and is distributed under the MIT license.
 
 """Print layout facts about a document, to help fix annotation placement.
 
 Usage: python -m rmdrive.diagnose DOCUMENT.zip
 
-Get the zip from an rMdrive mount in raw mode.  Only sizes, settings and
+Get the zip from an rM Drive mount in raw mode.  Only sizes, settings and
 coordinates are printed, not the document's text.
 """
 
