@@ -275,7 +275,7 @@ While RMfuse runs, it keeps a backup of every document in
 `~/reMarkable-backup`: whenever its regular check of the cloud (every minute)
 finds changes, the changed documents are saved. It only tells you if
 something goes wrong. Turn this on or off with **Settings → Automatic
-backups** in the tray menu.
+backups** in the tray menu, and look at it with **Open backup folder**.
 
 Each document is a `.zip` with all its pages and handwriting, in the same
 folders as on the tablet. Documents you delete on the tablet stay in the

@@ -277,6 +277,8 @@ def test_open_folder_in_front(session_bus, fresh_status, tmp_path, file_manager)
             actions = make_actions([])
             actions.folder = str(tmp_path)
             actions.open_folder = opened.append
+            actions.backup_folder = lambda: tmp_path / 'backups'
+            actions.open_backup_folder = lambda token: opened.append(('backup', token))
             desktop = Desktop(actions)
             await nursery.start(desktop.run)
             with trio.fail_after(5):
@@ -288,13 +290,21 @@ def test_open_folder_in_front(session_bus, fresh_status, tmp_path, file_manager)
             # A token is used only once
             await host.call(*item, 'Activate', 'ii', (0, 0))
             await trio.sleep(0.2)
+            # The backup folder opens the same way, and is made if needed
+            _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu', 'GetLayout',
+                                        'iias', (0, -1, []))
+            await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
+                            (find(layout, 'Open backup folder')[0], 'clicked', ('s', ''), 0))
+            await trio.sleep(0.2)
+            assert (tmp_path / 'backups').is_dir()
             nursery.cancel_scope.cancel()
         uri = tmp_path.as_uri()
         if file_manager:
-            assert fm.shown == [([uri], 'token-1'), ([uri], '')]
+            assert fm.shown[:2] == [([uri], 'token-1'), ([uri], '')]
+            assert fm.shown[2] == ([(tmp_path / 'backups').as_uri()], '')
             assert opened == []
         else:
-            assert opened == ['token-1', None]
+            assert opened == ['token-1', None, ('backup', None)]
 
     trio.run(main)
 

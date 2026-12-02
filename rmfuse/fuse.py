@@ -1121,6 +1121,11 @@ async def back_up_now(quiet=False):
 _auto_backup = [True]
 
 
+def backup_folder():
+    from . import backup
+    return backup.default_folder()
+
+
 def set_auto_backup(enable):
     from . import backup
     from .config import set_option
@@ -1203,7 +1208,10 @@ async def run_pyfuse3(fs, options):
                               get_update=lambda: status.update,
                               install_update=install_update,
                               get_backups=lambda: _auto_backup[0],
-                              set_backups=set_auto_backup)
+                              set_backups=set_auto_backup,
+                              backup_folder=backup_folder,
+                              open_backup_folder=lambda token=None: open_folder(
+                                  str(backup_folder()), token))
             desktop = Desktop(actions, tray=options.tray,
                               notifications=options.notifications)
 

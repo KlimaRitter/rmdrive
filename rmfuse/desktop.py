@@ -123,7 +123,8 @@ class Actions:
 
     def __init__(self, open_folder, set_mode, get_mode, refresh, quit,
                  get_autostart=None, set_autostart=None, logout=None,
-                 get_update=None, install_update=None, folder=None, get_backups=None, set_backups=None):
+                 get_update=None, install_update=None, folder=None, get_backups=None, set_backups=None,
+                 backup_folder=None, open_backup_folder=None):
         self.open_folder = open_folder     # called with an activation token or None
         self.folder = folder               # the mount point, to show via FileManager1
         self.set_mode = set_mode
@@ -137,6 +138,8 @@ class Actions:
         self.install_update = install_update
         self.get_backups = get_backups     # automatic backups on?
         self.set_backups = set_backups
+        self.backup_folder = backup_folder            # callable: where backups go
+        self.open_backup_folder = open_backup_folder  # called with a token or None
 
 
 class Desktop:
@@ -317,7 +320,10 @@ class Desktop:
         activity_lines = more[:MAX_ACTIVITY_LINES]
         if len(more) > MAX_ACTIVITY_LINES:
             activity_lines[-1] = f'and {len(more) - MAX_ACTIVITY_LINES + 1} more'
-        top = [1] + [60 + i for i in range(len(activity_lines))] + [2, 3, 5]
+        top = [1] + [60 + i for i in range(len(activity_lines))] + [2, 3]
+        if self.actions.backup_folder:
+            top.append(12)
+        top.append(5)
         if update and self.actions.install_update:
             top.append(20)
         top += [6, 30, 8, 9]
@@ -335,6 +341,7 @@ class Desktop:
             1: (entry(text, image=STATUS_ICONS.get(state), enabled=('b', False)), []),
             2: (separator, []),
             3: (entry('Open reMarkable folder', 'folder-open-symbolic'), []),
+            12: (entry('Open backup folder', 'document-save-symbolic'), []),
             5: (entry('Sync now', 'view-refresh-symbolic'), []),
             20: (entry(f'Install update{changes}', 'software-update-available-symbolic',
                        image='update'), []),
@@ -387,8 +394,10 @@ class Desktop:
             return token[0]
         return None
 
-    async def _open_folder(self):
-        """Open the mount point in the file manager, in front of other windows.
+    async def _open_folder(self, folder=None, fallback=None):
+        """Open the mount point (or `folder`, with `fallback(token)` if the
+        file manager can't be asked) in the file manager, in front of other
+        windows.
 
         Wayland compositors only raise a new window when it brings an
         activation token.  Panels that support it hand us one when the icon
@@ -396,7 +405,8 @@ class Desktop:
         D-Bus (FileManager1) also lets it present its window itself.
         """
         token = self._take_token()
-        folder = self.actions.folder
+        if folder is None:
+            folder, fallback = self.actions.folder, self.actions.open_folder
         if folder and self.router is not None:
             uri = Path(folder).absolute().as_uri()
             try:
@@ -408,7 +418,7 @@ class Desktop:
                 log.debug(f'FileManager1 refused: {reply.body}')
             except Exception as error:
                 log.debug(f'FileManager1 not available: {error!r}')
-        self.actions.open_folder(token)
+        fallback(token)
 
     async def _menu_event(self, item_id, event):
         if event != 'clicked':
@@ -416,6 +426,14 @@ class Desktop:
         actions = self.actions
         if item_id == 3:
             await self._open_folder()
+        elif item_id == 12 and self.actions.backup_folder:
+            folder = Path(self.actions.backup_folder())
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+            except OSError as error:
+                status.notify('RMfuse', f'Could not open the backup folder: {error}')
+                return
+            await self._open_folder(str(folder), self.actions.open_backup_folder)
         elif 40 <= item_id < 40 + len(MODES):
             actions.set_mode(MODES[item_id - 40][0])
         elif item_id == 5:
