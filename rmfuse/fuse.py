@@ -557,7 +557,15 @@ class RmApiFS(fuse.Operations):
         """Key for keeping this item's contents on disk, or None."""
         if self.mode == FSMode.meta or isinstance(item, (ModeFile, MemFile)):
             return None
-        settings = get_config('render') if self.mode in (FSMode.annot, FSMode.orig) else None
+        settings = None
+        if self.mode in (FSMode.annot, FSMode.orig):
+            # Rendered pages depend on the settings and on the page templates
+            from . import templates
+            from .cloud import items as cloud_items
+            tree = cloud_items._tree
+            settings = dict(get_config('render'),
+                            templates=templates.local_fingerprint(),
+                            cloud_templates=tree.templates_fingerprint() if tree else [])
         return rendercache.make_key(getattr(item, 'hash', None), self.mode, settings)
 
     async def background_refresh(self, seconds):

@@ -114,24 +114,47 @@ def find_template_file(name):
     return None
 
 
-def draw(c, name, width_px, height_px, alpha=0.3):
+def local_fingerprint():
+    """Changes whenever template files are added, removed or changed."""
+    result = []
+    for folder in template_dirs():
+        try:
+            for path in sorted(folder.iterdir()):
+                result.append((path.name, path.stat().st_mtime))
+        except OSError:
+            pass
+    return result
+
+
+def _draw_definition(c, definition, width_px, height_px, alpha):
+    from . import template_format
+    c.saveState()
+    c.translate(-width_px / 2, 0)  # .template files start at the left
+    try:
+        template_format.draw(c, definition, PAGE_W, PAGE_H, max(height_px, PAGE_H), alpha)
+    finally:
+        c.restoreState()
+
+
+def draw(c, name, width_px, height_px, alpha=0.3, cloud_templates=None):
     """Draw template `name` on canvas `c`, which is already transformed to
     screen pixels with the origin at the top centre of the page (y down).
-    Returns True if something was drawn."""
+    `cloud_templates` maps names to templates from the cloud.  Returns True
+    if something was drawn."""
     if not name or alpha <= 0:
         return False
+    if cloud_templates and name in cloud_templates:
+        try:
+            _draw_definition(c, cloud_templates[name], width_px, height_px, alpha)
+            return True
+        except Exception as error:
+            log.warning(f'Could not draw template {name!r} from the cloud: {error}')
     path = find_template_file(name)
     if path is not None:
         try:
             if path.suffix == '.template':
                 from . import template_format
-                c.saveState()
-                c.translate(-width_px / 2, 0)  # .template files start at the left
-                try:
-                    template_format.draw(c, template_format.load(path), PAGE_W, PAGE_H,
-                                         max(height_px, PAGE_H), alpha)
-                finally:
-                    c.restoreState()
+                _draw_definition(c, template_format.load(path), width_px, height_px, alpha)
             else:
                 _draw_file(c, path, width_px, height_px, alpha)
             return True
