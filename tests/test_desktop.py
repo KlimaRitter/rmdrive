@@ -357,3 +357,16 @@ def test_no_session_bus(monkeypatch, fresh_status):
             await nursery.start(Desktop(make_actions([])).run)  # Must not raise
             nursery.cancel_scope.cancel()
     trio.run(main)
+
+
+def test_desktop_entry_is_found_by_search():
+    """The app menu entry carries search words, in English and German."""
+    from rmdrive import service
+    text = service.desktop_entry_text()
+    lines = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
+    assert lines['Name'] == 'rM Drive'
+    for word in ('remarkable', 'rmdrive', 'rmfuse', 'tablet', 'notes', 'handwriting', 'backup', 'pdf'):
+        assert word in lines['Keywords'].split(';')
+    for word in ('Notizen', 'Handschrift', 'Sicherung', 'Ordner'):
+        assert word in lines['Keywords[de]'].split(';')
+    assert lines['Categories'] == 'Utility;FileTools;'
