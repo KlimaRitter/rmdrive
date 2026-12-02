@@ -563,7 +563,9 @@ class RmApiFS(fuse.Operations):
             from . import templates
             from .cloud import items as cloud_items
             tree = cloud_items._tree
+            from .render import renderer_fingerprint
             settings = dict(get_config('render'),
+                            renderer=renderer_fingerprint(),
                             templates=templates.local_fingerprint(),
                             cloud_templates=tree.templates_fingerprint() if tree else [])
         return rendercache.make_key(getattr(item, 'hash', None), self.mode, settings)
