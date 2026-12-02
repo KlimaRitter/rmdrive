@@ -383,6 +383,42 @@ create it with the defaults. Among them:
 - `python -m rmdrive.cloud.checkhash` checks, without changing anything, that
   rM Drive addresses files the same way your cloud does.
 
+## Reporting problems
+
+Bug reports are very welcome; please open an
+[issue](https://github.com/KlimaRitter/rmdrive/issues/new/choose).
+
+**If a document looks different from the tablet** (handwriting in the wrong
+place, missing strokes, wrong colours, fonts or line widths), please attach the
+same page three times. With all three, the difference can be measured exactly
+instead of guessed:
+
+1. **How the tablet shows it.** Export the page as a PDF with reMarkable's own
+   desktop or phone app (open the document and use its share or export option,
+   choosing PDF), or take a screenshot of the page in the reMarkable phone app.
+   A photo of the tablet, taken straight on with the whole page in view, works
+   too.
+2. **How rM Drive shows it.** Copy the PDF from the rM Drive folder, with
+   *Settings → Show documents as → PDF with handwriting* chosen in the tray
+   menu.
+3. **The reMarkable file itself,** a `.zip` holding everything the tablet
+   stores for the document. Either:
+   - choose *Settings → Show documents as → reMarkable files (.zip)* in the
+     tray menu and copy the document's `.zip` from the rM Drive folder (switch
+     back afterwards), or
+   - take it from your backup folder (*Backups → Open backup folder*), where
+     every document is kept as such a `.zip`.
+
+   GitHub doesn't accept every file type; if it refuses the `.zip`, rename it to
+   end in `.zip.txt`.
+
+The `.zip` holds the whole document, so for anything private, please make a
+small test page that shows the same problem: a few strokes with the same pen,
+colour or text style are usually enough.
+
+For other problems, the output of `journalctl --user -u rmdrive` (see
+*Troubleshooting*) helps most.
+
 ## Development
 
 The tests use an in-memory imitation of the reMarkable Cloud, so they need
