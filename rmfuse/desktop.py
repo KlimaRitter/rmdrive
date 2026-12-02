@@ -36,6 +36,11 @@ PROPS_IFACE = 'org.freedesktop.DBus.Properties'
 INTROSPECT_IFACE = 'org.freedesktop.DBus.Introspectable'
 WATCHER = DBusAddress('/StatusNotifierWatcher', bus_name='org.kde.StatusNotifierWatcher',
                       interface='org.kde.StatusNotifierWatcher')
+FILE_MANAGER = DBusAddress('/org/freedesktop/FileManager1',
+                           bus_name='org.freedesktop.FileManager1',
+                           interface='org.freedesktop.FileManager1')
+# A window-activation token from the panel is only good for a moment
+TOKEN_SECONDS = 10
 NOTIFICATIONS = DBusAddress('/org/freedesktop/Notifications',
                             bus_name='org.freedesktop.Notifications',
                             interface='org.freedesktop.Notifications')
@@ -54,6 +59,18 @@ MODES = [('annot', 'PDF with handwriting'), ('orig', 'Original files'),
 STATUS_ICONS = {OK: 'status-ok', BUSY: 'status-busy', ERROR: 'status-error',
                 STARTING: 'status-busy'}
 _icon_cache = {}
+
+
+def ago(stamp):
+    """'just now', '5 min ago', ... for a time.time() in the past."""
+    minutes = int((time.time() - stamp) // 60)
+    if minutes < 1:
+        return 'just now'
+    if minutes < 60:
+        return f'{minutes} min ago'
+    if minutes < 48 * 60:
+        return f'{minutes // 60} h ago'
+    return time.strftime('%d %b %Y', time.localtime(stamp))
 
 
 def menu_icon(name):
@@ -79,6 +96,7 @@ ITEM_XML = f'''<node>
   <property name="Menu" type="o" access="read"/>
   <method name="Activate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
   <method name="SecondaryActivate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+  <method name="ProvideXdgActivationToken"><arg type="s" direction="in"/></method>
   <method name="ContextMenu"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
   <method name="Scroll"><arg type="i" direction="in"/><arg type="s" direction="in"/></method>
   <signal name="NewIcon"/><signal name="NewToolTip"/><signal name="NewTitle"/>
@@ -117,8 +135,11 @@ class Actions:
 
     def __init__(self, open_folder, set_mode, get_mode, refresh, quit,
                  get_autostart=None, set_autostart=None, logout=None,
-                 get_update=None, install_update=None):
-        self.open_folder = open_folder
+                 get_update=None, install_update=None, folder=None, get_backups=None, set_backups=None,
+                 backup_folder=None, open_backup_folder=None, backup_status=None,
+                 change_backup_folder=None, open_welcome=None):
+        self.open_folder = open_folder     # called with an activation token or None
+        self.folder = folder               # the mount point, to show via FileManager1
         self.set_mode = set_mode
         self.get_mode = get_mode
         self.refresh = refresh
@@ -128,6 +149,13 @@ class Actions:
         self.logout = logout
         self.get_update = get_update          # None, or (commit, number of changes)
         self.install_update = install_update
+        self.get_backups = get_backups     # automatic backups on?
+        self.set_backups = set_backups
+        self.backup_folder = backup_folder            # callable: where backups go
+        self.open_backup_folder = open_backup_folder  # called with a token or None
+        self.backup_status = backup_status  # () -> (progress text or None, last time or None)
+        self.change_backup_folder = change_backup_folder
+        self.open_welcome = open_welcome                  # async, called with a token or None
 
 
 class Desktop:
@@ -138,6 +166,7 @@ class Desktop:
         self.notifications = notifications
         self.router = None
         self.bus_name = f'org.kde.StatusNotifierItem-{os.getpid()}-1'
+        self._token = None
         self.revision = 1
         self._changed = trio.Event()
         self._notify_send, self._notify_recv = trio.open_memory_channel(32)
@@ -264,7 +293,8 @@ class Desktop:
             'IconName': ('s', icon),
             'AttentionIconName': ('s', ICONS[ERROR]),
             'IconThemePath': ('s', str(ICON_DIR)),
-            'ToolTip': ('(sa(iiay)ss)', (icon, [], 'reMarkable Cloud', text)),
+            'ToolTip': ('(sa(iiay)ss)', (icon, [], 'reMarkable Cloud',
+                                         '\n'.join(status.activities) or text)),
             'ItemIsMenu': ('b', False),
             'Menu': ('o', MENU_PATH),
         }
@@ -276,12 +306,20 @@ class Desktop:
         if state == OK:
             synced = status.last_sync
             if synced is not None:
-                minutes = int((time.time() - synced) // 60)
-                ago = ('just now' if minutes < 1 else '1 min ago' if minutes == 1
-                       else f'{minutes} min ago' if minutes < 60
-                       else f'{minutes // 60} h ago')
-                text = f'Connected · synced {ago}'
+                text = f'Connected · synced {ago(synced)}'
         return state, text
+
+    def _backup_line(self):
+        if not self._backups():
+            return 'Automatic backups are off'
+        try:
+            busy, last = self.actions.backup_status() if self.actions.backup_status else (None, None)
+        except Exception:
+            busy, last = None, None
+        if busy:
+            return busy
+        return f'Last backup: {ago(last)}' if last else 'No backup yet'
+
 
     def _menu_items(self):
         """Return {id: (props, [child ids])}."""
@@ -300,10 +338,30 @@ class Desktop:
             return props
 
         separator = {'type': ('s', 'separator')}
-        top = [1, 2, 3, 5]
+        # Everything under way, one line each: the first is in the status line
+        MAX_ACTIVITY_LINES = 4
+        more = status.activities[1:] if state == BUSY else status.activities
+        activity_lines = more[:MAX_ACTIVITY_LINES]
+        if len(more) > MAX_ACTIVITY_LINES:
+            activity_lines[-1] = f'and {len(more) - MAX_ACTIVITY_LINES + 1} more'
+        top = [1] + [60 + i for i in range(len(activity_lines))] + [2, 3, 5]
         if update and self.actions.install_update:
             top.append(20)
-        top += [6, 30, 8, 9]
+        top.append(6)
+        backups = []
+        if self.actions.set_backups or self.actions.backup_folder:
+            top.append(13)
+            backups = [50, 51]
+            if self.actions.set_backups:
+                backups.append(11)
+            if self.actions.backup_folder:
+                backups.append(12)
+            if self.actions.change_backup_folder:
+                backups.append(52)
+        top.append(30)
+        if self.actions.open_welcome:
+            top.append(14)
+        top += [8, 9]
         settings = [31] + [40 + i for i in range(len(MODES))] + [32, 7]
         if self.actions.logout:
             settings.append(10)
@@ -328,14 +386,32 @@ class Desktop:
                 'toggle-type': ('s', 'checkmark'),
                 'toggle-state': ('i', 1 if self._autostart() else 0),
                 'enabled': ('b', self.actions.set_autostart is not None)}), []),
+            13: (entry('Backups', 'document-save-symbolic',
+                       **{'children-display': ('s', 'submenu')}), backups),
+            50: (entry(self._backup_line(), enabled=('b', False)), []),
+            51: (separator, []),
+            11: (entry('Automatic backups', **{
+                'toggle-type': ('s', 'checkmark'),
+                'toggle-state': ('i', 1 if self._backups() else 0)}), []),
+            12: (entry('Open backup folder', 'folder-open-symbolic'), []),
+            52: (entry('Change folder…', 'document-edit-symbolic'), []),
             10: (entry('Log out…', 'system-log-out-symbolic'), []),
+            14: (entry('Welcome & setup…', 'help-about-symbolic'), []),
             8: (separator, []),
             9: (entry('Quit and unmount', 'media-eject-symbolic'), []),
         }
+        for i, line in enumerate(activity_lines):
+            items[60 + i] = (entry(line, image=STATUS_ICONS[BUSY], enabled=('b', False)), [])
         for i, (name, label) in enumerate(MODES):
             items[40 + i] = ({'label': ('s', label), 'toggle-type': ('s', 'radio'),
                               'toggle-state': ('i', 1 if name == mode else 0)}, [])
         return items
+
+    def _backups(self):
+        try:
+            return bool(self.actions.get_backups and self.actions.get_backups())
+        except Exception:
+            return False
 
     def _autostart(self):
         try:
@@ -350,12 +426,59 @@ class Desktop:
             kids = [('(ia{sv}av)', self._layout(items, c, depth - 1)) for c in children]
         return (item_id, props, kids)
 
+    def _take_token(self):
+        """The panel's activation token, if it sent a fresh one (single use)."""
+        token, self._token = self._token, None
+        if token and time.monotonic() - token[1] < TOKEN_SECONDS:
+            return token[0]
+        return None
+
+    async def _open_folder(self, folder=None, fallback=None):
+        """Open the mount point (or `folder`, with `fallback(token)` if the
+        file manager can't be asked) in the file manager, in front of other
+        windows.
+
+        Wayland compositors only raise a new window when it brings an
+        activation token.  Panels that support it hand us one when the icon
+        is clicked; it is passed on.  Asking the running file manager over
+        D-Bus (FileManager1) also lets it present its window itself.
+        """
+        token = self._take_token()
+        if folder is None:
+            folder, fallback = self.actions.folder, self.actions.open_folder
+        if folder and self.router is not None:
+            uri = Path(folder).absolute().as_uri()
+            try:
+                with trio.fail_after(5):
+                    reply = await self.router.send_and_get_reply(new_method_call(
+                        FILE_MANAGER, 'ShowFolders', 'ass', ([uri], token or '')))
+                if reply.header.message_type == MessageType.method_return:
+                    return
+                log.debug(f'FileManager1 refused: {reply.body}')
+            except Exception as error:
+                log.debug(f'FileManager1 not available: {error!r}')
+        fallback(token)
+
     async def _menu_event(self, item_id, event):
         if event != 'clicked':
             return
         actions = self.actions
         if item_id == 3:
-            actions.open_folder()
+            await self._open_folder()
+        elif item_id == 14 and actions.open_welcome:
+            self._nursery.start_soon(actions.open_welcome, self._take_token())
+            return
+        elif item_id == 52 and self.actions.change_backup_folder:
+            self._nursery.start_soon(self.actions.change_backup_folder)
+            return
+        elif item_id == 12 and self.actions.backup_folder:
+            folder = Path(self.actions.backup_folder())
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+            except OSError as error:
+                status.notify('RMfuse', f'Could not open the backup folder: {error}')
+                return
+            await self._open_folder(str(folder), self.actions.open_backup_folder)
         elif 40 <= item_id < 40 + len(MODES):
             actions.set_mode(MODES[item_id - 40][0])
         elif item_id == 5:
@@ -375,6 +498,11 @@ class Desktop:
             # This asks for confirmation; don't hold up the menu meanwhile
             self._nursery.start_soon(actions.logout)
             return
+        elif item_id == 11 and actions.set_backups:
+            try:
+                actions.set_backups(not self._backups())
+            except Exception as error:
+                status.notify('RMfuse', f'Could not change backups: {error}', urgent=True)
         elif item_id == 20 and actions.install_update:
             self._nursery.start_soon(actions.install_update)
             return
@@ -416,8 +544,10 @@ class Desktop:
             return new_error(msg, 'org.freedesktop.DBus.Error.PropertyReadOnly')
 
         if path == ITEM_PATH:
-            if member == 'Activate':
-                self.actions.open_folder()
+            if member == 'ProvideXdgActivationToken' and body:
+                self._token = (body[0], time.monotonic())
+            elif member == 'Activate':
+                self._nursery.start_soon(self._open_folder)
             return new_method_return(msg)
 
         if path == MENU_PATH:

@@ -91,7 +91,18 @@ def make_actions(log):
     async def install_update():
         log.append('update')
 
-    return Actions(open_folder=lambda: log.append('open'),
+    backups = [True]
+
+    def set_backups(on):
+        backups[0] = on
+        log.append(f'backups {on}')
+
+    async def open_welcome(token=None):
+        log.append(f'welcome {token}')
+
+    return Actions(get_backups=lambda: backups[0], set_backups=set_backups,
+                   open_welcome=open_welcome,
+                   open_folder=lambda token=None: log.append('open'),
                    set_mode=lambda m: (mode.__setitem__(0, m), log.append(f'mode {m}')),
                    get_mode=lambda: mode[0], refresh=refresh,
                    quit=lambda: log.append('quit'),
@@ -142,6 +153,14 @@ def test_tray_and_notifications(session_bus, fresh_status):
                                          'GetAll', 's', ('org.kde.StatusNotifierItem',)))[0]
                 assert props['IconName'][1] == 'rmfuse-busy-symbolic'
                 assert props['ToolTip'][1][3] == 'Rendering Notes'
+                # Every task gets a line, and its text can change
+                with fresh_status.busy('Backing up') as task:
+                    task.set('Backing up · 3 of 10 documents')
+                    await trio.sleep(0.05)
+                    _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu',
+                                                'GetLayout', 'iias', (0, -1, []))
+                    labels = [c[1][1].get('label', ('s', ''))[1] for c in layout[2]]
+                    assert labels[:2] == ['Rendering Notes', 'Backing up · 3 of 10 documents']
             _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu', 'GetLayout',
                                         'iias', (0, -1, []))
             assert find(layout, 'Connected')
@@ -155,6 +174,7 @@ def test_tray_and_notifications(session_bus, fresh_status):
                             (find(layout, 'Sync now')[0], 'clicked', ('s', ''), 0))
             await host.call('/StatusNotifierItem', 'org.kde.StatusNotifierItem',
                             'Activate', 'ii', (0, 0))
+            await trio.sleep(0.05)
             _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu', 'GetLayout',
                                         'iias', (0, -1, []))
             assert find(layout, 'Original files')[1]['toggle-state'][1] == 1
@@ -195,6 +215,31 @@ def test_tray_and_notifications(session_bus, fresh_status):
             assert log[-1] == 'update'
             update[0] = None
 
+            # Backups: a submenu with what happened, a checkmark and the folder
+            backups = find(layout, 'Backups')
+            labels = [c[1][1].get('label', ('s', ''))[1] for c in backups[2]]
+            assert labels == ['No backup yet', '', 'Automatic backups']
+            settings = find(layout, 'Settings')
+            assert 'Automatic backups' not in [
+                c[1][1].get('label', ('s', ''))[1] for c in settings[2]]
+            entry = find(layout, 'Automatic backups')
+            assert entry[1]['toggle-state'][1] == 1
+            assert find(layout, 'Back up now') is None
+            await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
+                            (entry[0], 'clicked', ('s', ''), 0))
+            _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu', 'GetLayout',
+                                        'iias', (0, -1, []))
+            assert find(layout, 'Automatic backups')[1]['toggle-state'][1] == 0
+            assert find(layout, 'Automatic backups are off')
+            assert log[-1] == 'backups False'
+
+            # The welcome page
+            await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
+                            (find(layout, 'Welcome & setup…')[0], 'clicked', ('s', ''), 0))
+            await trio.sleep(0.05)
+            assert log[-1] == 'welcome None'
+            assert find(layout, 'Welcome & setup (dialogs)…') is None
+
             # Errors are shown and notified
             fresh_status.error('Cannot reach the reMarkable Cloud')
             with trio.fail_after(5):
@@ -211,6 +256,88 @@ def test_tray_and_notifications(session_bus, fresh_status):
             nursery.cancel_scope.cancel()
 
     trio.run(main)
+
+
+class FileManager:
+    """Pretends to be a file manager offering org.freedesktop.FileManager1."""
+
+    def __init__(self):
+        self.shown = []
+        self.called = trio.Event()
+
+    async def run(self, task_status=trio.TASK_STATUS_IGNORED):
+        async with open_dbus_router() as router:
+            await router.send_and_get_reply(message_bus.RequestName('org.freedesktop.FileManager1'))
+            send, calls = trio.open_memory_channel(20)
+            router.filter(MatchRule(type='method_call', interface='org.freedesktop.FileManager1'),
+                          channel=send)
+            task_status.started()
+            async for msg in calls:
+                self.shown.append(msg.body)
+                await router.send(new_method_return(msg))
+                self.called.set()
+
+
+@pytest.mark.parametrize('file_manager', [True, False])
+def test_open_folder_in_front(session_bus, fresh_status, tmp_path, file_manager):
+    """A click hands over the panel's activation token, so the window can
+    come to the front: to the file manager over D-Bus, or else to xdg-open."""
+    from rmfuse.desktop import Desktop
+    opened = []
+
+    async def main():
+        host = Host()
+        fm = FileManager()
+        async with trio.open_nursery() as nursery:
+            await nursery.start(host.run)
+            if file_manager:
+                await nursery.start(fm.run)
+            actions = make_actions([])
+            actions.folder = str(tmp_path)
+            actions.open_folder = opened.append
+            actions.backup_folder = lambda: tmp_path / 'backups'
+            actions.open_backup_folder = lambda token: opened.append(('backup', token))
+            desktop = Desktop(actions)
+            await nursery.start(desktop.run)
+            with trio.fail_after(5):
+                await host.registered.wait()
+            item = ('/StatusNotifierItem', 'org.kde.StatusNotifierItem')
+            await host.call(*item, 'ProvideXdgActivationToken', 's', ('token-1',))
+            await host.call(*item, 'Activate', 'ii', (0, 0))
+            await trio.sleep(0.2)
+            # A token is used only once
+            await host.call(*item, 'Activate', 'ii', (0, 0))
+            await trio.sleep(0.2)
+            # The backup folder opens the same way, and is made if needed
+            _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu', 'GetLayout',
+                                        'iias', (0, -1, []))
+            await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
+                            (find(layout, 'Open backup folder')[0], 'clicked', ('s', ''), 0))
+            await trio.sleep(0.2)
+            assert (tmp_path / 'backups').is_dir()
+            nursery.cancel_scope.cancel()
+        uri = tmp_path.as_uri()
+        if file_manager:
+            assert fm.shown[:2] == [([uri], 'token-1'), ([uri], '')]
+            assert fm.shown[2] == ([(tmp_path / 'backups').as_uri()], '')
+            assert opened == []
+        else:
+            assert opened == ['token-1', None, ('backup', None)]
+
+    trio.run(main)
+
+
+def test_open_folder_passes_token(monkeypatch):
+    from rmfuse import fuse
+    seen = {}
+    monkeypatch.setattr(fuse.subprocess, 'Popen',
+                        lambda cmd, env=None, **kw: seen.update(cmd=cmd, env=env))
+    fuse.open_folder('/x', 'tok')
+    assert seen['cmd'] == ['xdg-open', '/x']
+    assert seen['env']['XDG_ACTIVATION_TOKEN'] == 'tok'
+    assert seen['env']['DESKTOP_STARTUP_ID'] == 'tok'
+    fuse.open_folder('/x')
+    assert seen['env'] is None
 
 
 def test_no_session_bus(monkeypatch, fresh_status):

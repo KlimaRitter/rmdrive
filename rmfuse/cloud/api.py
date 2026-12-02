@@ -20,6 +20,7 @@ import subprocess
 import sys
 import textwrap
 import uuid
+from pathlib import Path
 
 import httpx
 import trio
@@ -340,6 +341,26 @@ def ask_graphically(text):
         cmd = ['kdialog', '--title', 'RMfuse', '--inputbox', text]
     else:
         cmd = ['zenity', '--entry', '--title=RMfuse', f'--text={text}', '--width=420']
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
+
+
+def choose_folder(title, start=None):
+    """Let the user pick a folder in a dialog; None if cancelled or there is
+    no way to ask."""
+    if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
+        return None
+    start = str(start or Path.home())
+    if shutil.which('kdialog') and (os.environ.get('KDE_FULL_SESSION')
+                                    or not shutil.which('zenity')):
+        cmd = ['kdialog', '--title', title, '--getexistingdirectory', start]
+    elif shutil.which('zenity'):
+        cmd = ['zenity', '--file-selection', '--directory', f'--title={title}',
+               f'--filename={start.rstrip("/")}/']
+    else:
+        return None
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
         return None

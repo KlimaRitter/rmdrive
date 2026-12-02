@@ -50,6 +50,8 @@ Schroll's work.
 - **Handwriting from current tablet software.** Annotations made with
   reMarkable software 3.0 and later use a new file format, which RMfuse draws
   with its own renderer, built on [rmscene](https://github.com/ricklupton/rmscene).
+  The same renderer draws the older format too, so rmrl is no longer needed
+  and RMfuse runs on any current Python.
 - **Desktop integration:** a tray icon, notifications, start at login and an
   app menu entry.
 - **Better behaviour in file managers:** moving to the trash, creating folders,
@@ -57,6 +59,8 @@ Schroll's work.
   can't be uploaded.
 - **Copy whole documents with their handwriting**, between folders or
   accounts.
+- **Backups:** every document, with its handwriting, saved to a local folder;
+  only changes are downloaded.
 - **A one-command installer** for Arch, Debian/Ubuntu and Fedora.
 
 ## Screenshots
@@ -112,8 +116,8 @@ It:
 1. installs FUSE 3, a C compiler, git and Python with your package manager
    (asking for your password),
 2. downloads RMfuse to `~/.local/share/rmfuse`,
-3. builds it in its own Python environment, using Python 3.11 if your system
-   Python is newer (one dependency needs 3.11 or older),
+3. builds it in its own Python environment, with your system's Python (3.10
+   or newer),
 4. puts the `rmfuse` command in `~/.local/bin`, and adds **reMarkable Cloud**
    to your app menu.
 
@@ -136,7 +140,7 @@ python3 -m venv .venv
 .venv/bin/pip install '.[pyfuse3]'
 ```
 
-Use Python 3.10 or 3.11 for the virtual environment. The `rmfuse` package on
+Use Python 3.10 or newer. The `rmfuse` package on
 PyPI and the `rmfuse` package in the AUR are the old version, which no longer
 works with the reMarkable Cloud.
 
@@ -163,6 +167,17 @@ is doing. To stop it, use the tray menu, or:
 ```
 fusermount3 -u ~/remarkable
 ```
+
+### Welcome and setup
+
+The first time RMfuse starts, it opens a welcome page in your browser. It
+explains what RMfuse does and lets you choose the main settings: how
+documents appear, backups, starting at login and how often to check for
+changes. Changes apply at once. Open it again with **Welcome & setup…** in
+the tray menu.
+
+The page is served by RMfuse itself and only this computer can reach it. Its
+address holds a random key, and it stops after half an hour without use.
 
 ### Start at login
 
@@ -267,6 +282,28 @@ and takes its name and folder from where you copy it to. You can use this to
 duplicate a document, keep complete backups, or move documents between
 accounts.
 
+### Backups
+
+While RMfuse runs, it keeps a backup of every document in
+`~/reMarkable-backup`: whenever its regular check of the cloud (every minute)
+finds changes, the changed documents are saved. It only tells you if
+something goes wrong. The **Backups** submenu in the tray shows when the
+last backup was made, turns automatic backups on or off, opens the backup
+folder, and lets you choose another folder.
+
+Each document is a `.zip` with all its pages and handwriting, in the same
+folders as on the tablet. Documents you delete on the tablet stay in the
+backup.
+
+To back up once without mounting, for example to a USB stick, run
+
+```bash
+rmfuse --backup /media/usb/remarkable
+```
+
+To restore a document, copy its `.zip` into the RMfuse folder (see above);
+reMarkable's own apps can also import it.
+
 ### Faster reopening
 
 Documents RMfuse has prepared (PDFs with handwriting drawn in, downloads and
@@ -288,6 +325,8 @@ create it with the defaults. Among them:
 | `mount` | `refresh_seconds` | `60` | How often to check the cloud for changes (at least 30; 0 turns it off) |
 | `render` | `template_alpha` | `0.3` | How strongly page templates show (0 hides them) |
 | `cache` | `documents_mb` | `1024` | Space for prepared documents on disk (0 turns it off) |
+| `backup` | `folder` | `~/reMarkable-backup` | Where backups are saved |
+| `backup` | `auto` | `true` | Back up on its own when documents change |
 | `updates` | `check` | `true` | Look for new versions once a day |
 
 ## Known limitations
@@ -338,8 +377,9 @@ poetry run pytest
 
 - **Robert Schroll**, author of the original RMfuse, rmcl and rmrl, and their
   contributors.
-- [rmrl](https://github.com/rschroll/rmrl) draws annotations made with older
-  tablet software.
+- [rmrl](https://github.com/rschroll/rmrl) drew annotations in earlier versions;
+  RMfuse still places old-format handwriting on PDF pages the way it worked
+  out.
 - [rmscene](https://github.com/ricklupton/rmscene) by Rick Lupton reads the
   current handwriting format. RMfuse's pen styles are adapted from
   [rmc](https://github.com/ricklupton/rmc), which took them from

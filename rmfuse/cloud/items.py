@@ -535,62 +535,26 @@ class Document(Item):
             await self._commit_files(renamed)
 
     async def annotated(self, **render_kw):
-        try:
-            from .. import compat  # noqa: F401  (lets rmrl import on new setuptools)
-            from rmrl import render
-        except ImportError as error:
-            raise RenderError(f'rmrl is needed to render annotated documents: {error}')
-
-        if 'progress_cb' not in render_kw:
-            render_kw['progress_cb'] = (
-                lambda pct: log.info(f'Rendering {self}: {pct:0.1f}%'))
-
+        """The document as a PDF, with handwriting drawn in."""
+        progress = render_kw.get('progress_cb') or (
+            lambda pct: log.info(f'Rendering {self}: {pct:0.1f}%'))
+        alpha = render_kw.get('template_alpha', 0.3)
         contents = await self._download_files()
-        source = MemorySource(self.id, contents)
+        cloud_templates = await (await self._tree_()).template_definitions()
 
-        from .. import render as v6
-        if v6.needs_new_renderer(self.id, contents):
-            # Written by reMarkable software 3.0 or later
-            progress = render_kw['progress_cb']
-
-            alpha = render_kw.get('template_alpha', 0.3)
-            cloud_templates = await (await self._tree_()).template_definitions()
-
-            def render_func():
-                return v6.render(self.id, contents, progress, alpha, cloud_templates)
-
-            try:
-                output = await trio.to_thread.run_sync(render_func)
-            except Exception as error:
-                if f'{self.id}.pdf' in contents:
-                    log.error(f'Failed to render annotations of {self} ({error}); '
-                              'showing it without them')
-                    return io.BytesIO(contents[f'{self.id}.pdf'])
-                raise RenderError(f'Failed to render {self}: {error}') from error
-            output.seek(0, 2)
-            cache.set_property(self.hash, 'annotated_size', output.tell())
-            output.seek(0)
-            return output
+        from .. import render as renderer
 
         def render_func():
-            return render(source, **render_kw)
+            return renderer.render(self.id, contents, progress, alpha, cloud_templates)
 
         try:
             output = await trio.to_thread.run_sync(render_func)
         except Exception as error:
-            # rmrl has trouble with some documents (empty notebooks, for
-            # one); our own renderer handles old pages too.
-            log.info(f'rmrl could not render {self} ({error}); trying again')
-            progress = render_kw['progress_cb']
-            try:
-                cloud_templates = await (await self._tree_()).template_definitions()
-                output = await trio.to_thread.run_sync(
-                    lambda: v6.render(self.id, contents, progress,
-                                      render_kw.get('template_alpha', 0.3), cloud_templates))
-            except Exception as error2:
-                raise RenderError(f'Failed to render {self}: {error2}') from error2
-        if not isinstance(output, io.BytesIO):
-            output = io.BytesIO(output.read())
+            if f'{self.id}.pdf' in contents:
+                log.error(f'Failed to render annotations of {self} ({error}); '
+                          'showing it without them')
+                return io.BytesIO(contents[f'{self.id}.pdf'])
+            raise RenderError(f'Failed to render {self}: {error}') from error
         output.seek(0, 2)
         cache.set_property(self.hash, 'annotated_size', output.tell())
         output.seek(0)
@@ -640,42 +604,6 @@ class CloudTemplate(Item):
         if not isinstance(data, dict) or not isinstance(data.get('items'), list):
             raise ValueError('not a template')
         return data
-
-
-class MemorySource:
-    """An rmrl source for a document held in memory."""
-
-    def __init__(self, doc_id, files):
-        self.doc_id = doc_id
-        self.files = dict(files)
-        content_name = f'{doc_id}.content'
-        if content_name in self.files:
-            self.files[content_name] = self._normalize_content(self.files[content_name])
-
-    @staticmethod
-    def _normalize_content(data):
-        # Newer software lists pages in 'cPages' rather than 'pages'.
-        try:
-            content = json.loads(data or b'{}')
-        except ValueError:
-            return data
-        if 'pages' not in content and isinstance(content.get('cPages'), dict):
-            content['pages'] = [
-                page['id'] for page in content['cPages'].get('pages', [])
-                if not (page.get('deleted') or {}).get('value')]
-        return json.dumps(content).encode('utf-8')
-
-    def format_name(self, name):
-        return name.format(ID=self.doc_id)
-
-    def exists(self, fn):
-        return self.format_name(fn) in self.files
-
-    def open(self, fn, mode='r'):
-        data = self.files[self.format_name(fn)]
-        if 'b' in mode:
-            return io.BytesIO(data)
-        return io.StringIO(data.decode('utf-8'))
 
 
 class Folder(Item):

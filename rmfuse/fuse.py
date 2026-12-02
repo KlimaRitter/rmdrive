@@ -32,7 +32,7 @@ from .cloud.utils import now
 from . import rendercache, updates
 from .config import FSMode, get_config, write_default_config
 from .fuselib import async_op, fuse, is_pyfuse3
-from .status import status
+from .status import current_task, status
 
 log = logging.getLogger(__name__)
 try:
@@ -498,7 +498,13 @@ class RmApiFS(fuse.Operations):
             return await item.raw()
         if self.mode == FSMode.annot or (self.mode == FSMode.orig and
                                          await item.type() == FileType.notes):
-            return await item.annotated(**get_config('render'))
+            kw = get_config('render')
+        task = current_task.get()
+        if task is not None:
+            name = item.name
+            kw['progress_cb'] = lambda pct: task.set_from_thread(
+                f'Opening {name} · {pct:.0f}%')
+        return await item.annotated(**kw)
         return await item.contents()
 
     def _cache_key(self, item):
@@ -571,11 +577,16 @@ class RmApiFS(fuse.Operations):
                             cloud_templates=tree.templates_fingerprint() if tree else [])
         return rendercache.make_key(getattr(item, 'hash', None), self.mode, settings)
 
-    async def background_refresh(self, seconds):
+    async def background_refresh(self):
         """Check the cloud for changes regularly, so they show up without
-        waiting for someone to look."""
+        waiting for someone to look.  The interval is read from the settings
+        each time, so changes apply at once."""
+        from .preferences import refresh_seconds
         while True:
-            await trio.sleep(seconds)
+            seconds = refresh_seconds()
+            await trio.sleep(seconds or 60)
+            if seconds is None:
+                continue
             try:
                 await invalidate_cache()
                 await self.get_by_id(ROOT_ID)
@@ -934,6 +945,10 @@ def parse_args():
     parser.add_argument('--logout', action='store_true',
                         help="Unmount, stop starting at login, and forget the login and "
                         "cached file list on this computer, then exit")
+    parser.add_argument('--backup', nargs='?', const='', metavar='FOLDER',
+                        help="Save every document as a .zip (handwriting and all) in FOLDER "
+                        "(default: ~/reMarkable-backup), then exit; only changed documents "
+                        "are downloaded again")
     parser.add_argument('--launch', action='store_true',
                         help="Open the folder, mounting it first if needed (used by the "
                         "app menu entry)")
@@ -969,9 +984,14 @@ def set_autostart(options):
     return 0
 
 
-def open_folder(path):
+def open_folder(path, token=None):
+    """Open `path` in the file manager.  An activation token (from the
+    panel) lets a Wayland compositor bring the new window to the front."""
+    env = None
+    if token:
+        env = dict(os.environ, XDG_ACTIVATION_TOKEN=token, DESKTOP_STARTUP_ID=token)
     try:
-        subprocess.Popen(['xdg-open', path], stdout=subprocess.DEVNULL,
+        subprocess.Popen(['xdg-open', path], stdout=subprocess.DEVNULL, env=env,
                          stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as error:
         status.notify('RMfuse', f'Could not open the folder: {error}')
@@ -1040,6 +1060,9 @@ async def check_for_updates():
     await trio.sleep(updates.FIRST_CHECK_SECONDS)
     announced = None
     while True:
+        if not get_config('updates')['check']:
+            await trio.sleep(3600)  # Turned off in the settings; look again later
+            continue
         try:
             found = await updates.latest(info)
         except Exception as error:
@@ -1072,9 +1095,141 @@ async def install_update():
         status.notify('RMfuse could not be updated', last[0], urgent=True)
 
 
+_backing_up = False
+
+
+async def back_up_now(quiet=False):
+    """Back up everything.  `quiet` (for automatic backups) only reports
+    problems."""
+    global _backing_up
+    from . import backup
+    if _backing_up:
+        if not quiet:
+            status.notify('A backup is already running')
+        return
+    _backing_up = True
+    try:
+        def progress(done, total):
+            _backup_task['text'] = f'Backing up · {done} of {total} documents'
+            task.set(_backup_task['text'])
+
+        with status.busy('Backing up') as task:
+            _backup_task['text'] = 'Backing up'
+            try:
+                result = await backup.backup(progress=progress)
+            finally:
+                _backup_task.clear()
+    except Exception as error:
+        status.notify('Backup failed', str(error), urgent=True)
+        return
+    finally:
+        _backing_up = False
+    if result.failed:
+        status.notify('Backup finished with problems',
+                      f'{len(result.failed)} documents could not be saved.', urgent=True)
+    elif not quiet:
+        status.notify('Backup done', f'{result.summary}, in {backup.default_folder()}',
+                      sound='complete')
+    return result
+
+
+_auto_backup = [True]
+_backed_up = {}   # 'root': the cloud's root hash at the last automatic backup
+_backup_task = {}  # 'text': progress of a backup under way
+
+
+def backup_folder():
+    from . import backup
+    return backup.default_folder()
+
+
+def backup_status():
+    """(text of a backup under way or None, time of the last backup or None)"""
+    from . import backup
+    return _backup_task.get('text'), backup.last_backup()
+
+
+async def change_backup_folder():
+    from .cloud.api import choose_folder
+    from .config import set_option
+    folder = await trio.to_thread.run_sync(
+        choose_folder, 'Where should backups go?', backup_folder())
+    if not folder:
+        return
+    set_option('backup', 'folder', folder)
+    _backed_up.clear()  # Fill the new folder at the next check
+    status.notify('Backups now go to', folder)
+
+
+def set_auto_backup(enable, quiet=False):
+    from . import backup
+    from .config import set_option
+    set_option('backup', 'auto', enable)
+    _auto_backup[0] = enable
+    if quiet:
+        return
+    if enable:
+        status.notify('Automatic backups are on',
+                      f'Documents are saved to {backup.default_folder()} when they change.')
+    else:
+        status.notify('Automatic backups are off')
+
+
+class BackupControl:
+    """Automatic backups, for the settings screens."""
+
+    @property
+    def enabled(self):
+        return _auto_backup[0]
+
+    def set_enabled(self, on, quiet=False):
+        set_auto_backup(on, quiet)
+
+    def folder_changed(self):
+        _backed_up.clear()  # Fill the new folder at the next check
+
+
+async def backup_on_changes():
+    """Back up whenever the file list has changed: checked as often as the
+    file list is refreshed, so the backup follows the tablet closely.  Only
+    changed documents are downloaded."""
+    from .cloud.items import get_tree
+    from .preferences import refresh_seconds
+    retry_at = 0
+    await trio.sleep(refresh_seconds() or 3600)
+    while True:
+        try:
+            tree = await get_tree()
+            current = tree.root_hash
+        except Exception:
+            current = None
+        if (_auto_backup[0] and current is not None and current != _backed_up.get('root')
+                and time.monotonic() >= retry_at):
+            result = await back_up_now(quiet=True)
+            if result is not None and not result.failed:
+                _backed_up['root'] = result.root_hash
+            else:
+                retry_at = time.monotonic() + 3600  # Don't keep failing every minute
+        await trio.sleep(refresh_seconds() or 3600)
+
+
 async def run_pyfuse3(fs, options):
     from . import service
+    from .preferences import Preferences, first_run, mark_shown
+    from .welcome import WelcomeServer
     desktop = None
+    preferences = Preferences(fs, options.mountpoint, BackupControl())
+    welcome = WelcomeServer(preferences, open_folder=lambda: open_folder(options.mountpoint))
+    running = {}   # 'nursery': where the welcome page is served from
+
+    async def open_welcome(token=None):
+        try:
+            url = await welcome.start(running['nursery'])
+        except OSError as error:
+            status.notify('RMfuse', f'Could not show the welcome page: {error}', urgent=True)
+            return
+        open_folder(url, token)
+
     if options.tray or options.notifications:
         try:
             from .desktop import Actions, Desktop
@@ -1109,29 +1264,42 @@ async def run_pyfuse3(fs, options):
                 await trio.sleep(0.5)  # Let the notification go out
                 fuse.terminate()
 
-            actions = Actions(open_folder=lambda: open_folder(options.mountpoint),
+            actions = Actions(open_folder=lambda token=None: open_folder(options.mountpoint, token),
+                              folder=options.mountpoint,
                               set_mode=set_mode,
                               get_mode=lambda: str(fs.mode), refresh=fs.refresh,
                               quit=fuse.terminate, get_autostart=service.is_enabled,
                               set_autostart=change_autostart, logout=do_logout,
                               get_update=lambda: status.update,
-                              install_update=install_update)
+                              install_update=install_update,
+                              get_backups=lambda: _auto_backup[0],
+                              set_backups=set_auto_backup,
+                              backup_folder=backup_folder,
+                              backup_status=backup_status,
+                              change_backup_folder=change_backup_folder,
+                              open_backup_folder=lambda token=None: open_folder(
+                                  str(backup_folder()), token),
+                              open_welcome=open_welcome)
             desktop = Desktop(actions, tray=options.tray,
                               notifications=options.notifications)
 
     async with trio.open_nursery() as nursery:
+        running['nursery'] = nursery
         if desktop:
             await nursery.start(desktop.run)
         async def load_then_open():
             await fs.refresh()  # Load the file list straight away
             if options.launch:
                 open_folder(options.mountpoint)
+            if (desktop and options.tray and first_run()
+                    and (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))):
+                mark_shown()
+                await open_welcome()
         nursery.start_soon(load_then_open)
-        refresh = get_config('mount')['refresh_seconds']
-        if refresh > 0:
-            nursery.start_soon(fs.background_refresh, max(refresh, 30))
-        if get_config('updates')['check']:
-            nursery.start_soon(check_for_updates)
+        nursery.start_soon(fs.background_refresh)
+        nursery.start_soon(check_for_updates)
+        _auto_backup[0] = get_config('backup')['auto']
+        nursery.start_soon(backup_on_changes)
         if updates.updated_since_last_run():
             status.notify('RMfuse was updated', 'You are using the newest version.')
         await fuse.main()
@@ -1146,6 +1314,9 @@ def main():
         return set_menu_entry(options)
     if options.logout:
         return logout(options)
+    if options.backup is not None:
+        from .backup import run_cli
+        return run_cli(options.backup or None)
     if options.launch:
         code = launch(options)
         if code is not None:
