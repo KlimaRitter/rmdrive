@@ -135,7 +135,7 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
       <div>
         <div class="eyebrow">How it works</div>
         <h2>Use it like a USB stick.</h2>
-        <p class="lead">Open the Files app you already know. Your reMarkable is a folder there. There is nothing new to learn.</p>
+        <p class="lead">Your reMarkable shows up as a folder in your file manager. Copy files in and out, the way you always do.</p>
         <div class="tiles">
           <div class="tile"><b>Put files on your tablet</b>Drag a PDF or e-book into the folder. A short while later it shows up on your reMarkable.</div>
           <div class="tile"><b>Take files off your tablet</b>Drag a notebook out of the folder. You get a PDF you can open, print or send.</div>
@@ -159,8 +159,8 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
       <div>
         <div class="eyebrow">Settings</div>
         <h2>A small icon keeps you in control.</h2>
-        <p class="lead">rM Drive puts a small icon at the top of your screen. Click it to open your folder, see that everything is up to date, change settings or quit.</p>
-        <div class="note"><b>Don&rsquo;t see the icon?</b> Some desktops, such as the standard one on Ubuntu and Fedora (GNOME), hide icons like this. Installing the free add-on &ldquo;AppIndicator and KStatusNotifierItem Support&rdquo; brings it back, and we recommend it. Without it, rM Drive shows its settings page every time it starts.</div>
+        <p class="lead">rM Drive adds an icon to your system tray. Click it to open your folder, check the sync status, change settings or quit.</p>
+        <div class="note"><b>On GNOME?</b> Tray icons are hidden by default. We recommend installing the &ldquo;AppIndicator and KStatusNotifierItem Support&rdquo; extension. Without it, rM Drive opens its settings page at every start instead.</div>
       </div>
       <div class="shot" style="justify-self:center;max-width:360px"><img src="screenshots/tray-menu.png" alt="The menu that opens when you click the rM Drive icon"></div>
     </section>
@@ -169,14 +169,10 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
       <div>
         <div class="eyebrow">Takes about a minute</div>
         <h2>Get rM Drive.</h2>
-        <p class="lead">You need a Linux computer (for example Ubuntu, Fedora, Arch or openSUSE) and a reMarkable account with your tablet connected to it.</p>
-        <ol class="steps">
-          <li><b>Open the app called &ldquo;Terminal&rdquo;.</b> It is a window where you type commands.</li>
-          <li><b>Copy the line below, paste it into the Terminal and press Enter.</b></li>
-        </ol>
+        <p class="lead">Works on Ubuntu, Debian, Fedora, Arch and openSUSE. You need a reMarkable account with a tablet connected to it. Run this in a terminal:</p>
         <pre><code id="cmd">curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash</code></pre>
-        <div class="btns" style="margin-top:0"><button class="btn primary" id="copy" type="button">Copy the line</button><a class="btn" href="https://github.com/KlimaRitter/rmdrive#installation">More help</a></div>
-        <p class="dim">The first time, rM Drive asks for a one-time code from your reMarkable account. It then shows up as a folder called &ldquo;reMarkable&rdquo; in your home folder.</p>
+        <div class="btns" style="margin-top:0"><button class="btn primary" id="copy" type="button">Copy command</button><a class="btn" href="https://github.com/KlimaRitter/rmdrive#installation">More help</a></div>
+        <p class="dim">The installer sets everything up. On first start, rM Drive asks for a one-time code from your reMarkable account, then your files appear in <code>~/reMarkable</code>.</p>
       </div>
     </section>
 
@@ -223,7 +219,7 @@ document.getElementById('copy').onclick = async e => {
   const b = e.currentTarget, text = document.getElementById('cmd').textContent;
   try { await navigator.clipboard.writeText(text); b.textContent = 'Copied!'; }
   catch { getSelection().selectAllChildren(document.getElementById('cmd')); b.textContent = 'Now press Ctrl+C'; }
-  setTimeout(() => b.textContent = 'Copy the line', 2500);
+  setTimeout(() => b.textContent = 'Copy command', 2500);
 };
 fromHash();
 </script>
