@@ -36,6 +36,11 @@ PROPS_IFACE = 'org.freedesktop.DBus.Properties'
 INTROSPECT_IFACE = 'org.freedesktop.DBus.Introspectable'
 WATCHER = DBusAddress('/StatusNotifierWatcher', bus_name='org.kde.StatusNotifierWatcher',
                       interface='org.kde.StatusNotifierWatcher')
+FILE_MANAGER = DBusAddress('/org/freedesktop/FileManager1',
+                           bus_name='org.freedesktop.FileManager1',
+                           interface='org.freedesktop.FileManager1')
+# A window-activation token from the panel is only good for a moment
+TOKEN_SECONDS = 10
 NOTIFICATIONS = DBusAddress('/org/freedesktop/Notifications',
                             bus_name='org.freedesktop.Notifications',
                             interface='org.freedesktop.Notifications')
@@ -79,6 +84,7 @@ ITEM_XML = f'''<node>
   <property name="Menu" type="o" access="read"/>
   <method name="Activate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
   <method name="SecondaryActivate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+  <method name="ProvideXdgActivationToken"><arg type="s" direction="in"/></method>
   <method name="ContextMenu"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
   <method name="Scroll"><arg type="i" direction="in"/><arg type="s" direction="in"/></method>
   <signal name="NewIcon"/><signal name="NewToolTip"/><signal name="NewTitle"/>
@@ -117,8 +123,9 @@ class Actions:
 
     def __init__(self, open_folder, set_mode, get_mode, refresh, quit,
                  get_autostart=None, set_autostart=None, logout=None,
-                 get_update=None, install_update=None):
-        self.open_folder = open_folder
+                 get_update=None, install_update=None, folder=None):
+        self.open_folder = open_folder     # called with an activation token or None
+        self.folder = folder               # the mount point, to show via FileManager1
         self.set_mode = set_mode
         self.get_mode = get_mode
         self.refresh = refresh
@@ -138,6 +145,7 @@ class Desktop:
         self.notifications = notifications
         self.router = None
         self.bus_name = f'org.kde.StatusNotifierItem-{os.getpid()}-1'
+        self._token = None
         self.revision = 1
         self._changed = trio.Event()
         self._notify_send, self._notify_recv = trio.open_memory_channel(32)
@@ -350,12 +358,42 @@ class Desktop:
             kids = [('(ia{sv}av)', self._layout(items, c, depth - 1)) for c in children]
         return (item_id, props, kids)
 
+    def _take_token(self):
+        """The panel's activation token, if it sent a fresh one (single use)."""
+        token, self._token = self._token, None
+        if token and time.monotonic() - token[1] < TOKEN_SECONDS:
+            return token[0]
+        return None
+
+    async def _open_folder(self):
+        """Open the mount point in the file manager, in front of other windows.
+
+        Wayland compositors only raise a new window when it brings an
+        activation token.  Panels that support it hand us one when the icon
+        is clicked; it is passed on.  Asking the running file manager over
+        D-Bus (FileManager1) also lets it present its window itself.
+        """
+        token = self._take_token()
+        folder = self.actions.folder
+        if folder and self.router is not None:
+            uri = Path(folder).absolute().as_uri()
+            try:
+                with trio.fail_after(5):
+                    reply = await self.router.send_and_get_reply(new_method_call(
+                        FILE_MANAGER, 'ShowFolders', 'ass', ([uri], token or '')))
+                if reply.header.message_type == MessageType.method_return:
+                    return
+                log.debug(f'FileManager1 refused: {reply.body}')
+            except Exception as error:
+                log.debug(f'FileManager1 not available: {error!r}')
+        self.actions.open_folder(token)
+
     async def _menu_event(self, item_id, event):
         if event != 'clicked':
             return
         actions = self.actions
         if item_id == 3:
-            actions.open_folder()
+            await self._open_folder()
         elif 40 <= item_id < 40 + len(MODES):
             actions.set_mode(MODES[item_id - 40][0])
         elif item_id == 5:
@@ -416,8 +454,10 @@ class Desktop:
             return new_error(msg, 'org.freedesktop.DBus.Error.PropertyReadOnly')
 
         if path == ITEM_PATH:
-            if member == 'Activate':
-                self.actions.open_folder()
+            if member == 'ProvideXdgActivationToken' and body:
+                self._token = (body[0], time.monotonic())
+            elif member == 'Activate':
+                self._nursery.start_soon(self._open_folder)
             return new_method_return(msg)
 
         if path == MENU_PATH:

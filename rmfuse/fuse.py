@@ -969,9 +969,14 @@ def set_autostart(options):
     return 0
 
 
-def open_folder(path):
+def open_folder(path, token=None):
+    """Open `path` in the file manager.  An activation token (from the
+    panel) lets a Wayland compositor bring the new window to the front."""
+    env = None
+    if token:
+        env = dict(os.environ, XDG_ACTIVATION_TOKEN=token, DESKTOP_STARTUP_ID=token)
     try:
-        subprocess.Popen(['xdg-open', path], stdout=subprocess.DEVNULL,
+        subprocess.Popen(['xdg-open', path], stdout=subprocess.DEVNULL, env=env,
                          stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as error:
         status.notify('RMfuse', f'Could not open the folder: {error}')
@@ -1109,7 +1114,8 @@ async def run_pyfuse3(fs, options):
                 await trio.sleep(0.5)  # Let the notification go out
                 fuse.terminate()
 
-            actions = Actions(open_folder=lambda: open_folder(options.mountpoint),
+            actions = Actions(open_folder=lambda token=None: open_folder(options.mountpoint, token),
+                              folder=options.mountpoint,
                               set_mode=set_mode,
                               get_mode=lambda: str(fs.mode), refresh=fs.refresh,
                               quit=fuse.terminate, get_autostart=service.is_enabled,

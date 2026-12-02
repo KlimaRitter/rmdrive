@@ -91,7 +91,7 @@ def make_actions(log):
     async def install_update():
         log.append('update')
 
-    return Actions(open_folder=lambda: log.append('open'),
+    return Actions(open_folder=lambda token=None: log.append('open'),
                    set_mode=lambda m: (mode.__setitem__(0, m), log.append(f'mode {m}')),
                    get_mode=lambda: mode[0], refresh=refresh,
                    quit=lambda: log.append('quit'),
@@ -155,6 +155,7 @@ def test_tray_and_notifications(session_bus, fresh_status):
                             (find(layout, 'Sync now')[0], 'clicked', ('s', ''), 0))
             await host.call('/StatusNotifierItem', 'org.kde.StatusNotifierItem',
                             'Activate', 'ii', (0, 0))
+            await trio.sleep(0.05)
             _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu', 'GetLayout',
                                         'iias', (0, -1, []))
             assert find(layout, 'Original files')[1]['toggle-state'][1] == 1
@@ -211,6 +212,78 @@ def test_tray_and_notifications(session_bus, fresh_status):
             nursery.cancel_scope.cancel()
 
     trio.run(main)
+
+
+class FileManager:
+    """Pretends to be a file manager offering org.freedesktop.FileManager1."""
+
+    def __init__(self):
+        self.shown = []
+        self.called = trio.Event()
+
+    async def run(self, task_status=trio.TASK_STATUS_IGNORED):
+        async with open_dbus_router() as router:
+            await router.send_and_get_reply(message_bus.RequestName('org.freedesktop.FileManager1'))
+            send, calls = trio.open_memory_channel(20)
+            router.filter(MatchRule(type='method_call', interface='org.freedesktop.FileManager1'),
+                          channel=send)
+            task_status.started()
+            async for msg in calls:
+                self.shown.append(msg.body)
+                await router.send(new_method_return(msg))
+                self.called.set()
+
+
+@pytest.mark.parametrize('file_manager', [True, False])
+def test_open_folder_in_front(session_bus, fresh_status, tmp_path, file_manager):
+    """A click hands over the panel's activation token, so the window can
+    come to the front: to the file manager over D-Bus, or else to xdg-open."""
+    from rmfuse.desktop import Desktop
+    opened = []
+
+    async def main():
+        host = Host()
+        fm = FileManager()
+        async with trio.open_nursery() as nursery:
+            await nursery.start(host.run)
+            if file_manager:
+                await nursery.start(fm.run)
+            actions = make_actions([])
+            actions.folder = str(tmp_path)
+            actions.open_folder = opened.append
+            desktop = Desktop(actions)
+            await nursery.start(desktop.run)
+            with trio.fail_after(5):
+                await host.registered.wait()
+            item = ('/StatusNotifierItem', 'org.kde.StatusNotifierItem')
+            await host.call(*item, 'ProvideXdgActivationToken', 's', ('token-1',))
+            await host.call(*item, 'Activate', 'ii', (0, 0))
+            await trio.sleep(0.2)
+            # A token is used only once
+            await host.call(*item, 'Activate', 'ii', (0, 0))
+            await trio.sleep(0.2)
+            nursery.cancel_scope.cancel()
+        uri = tmp_path.as_uri()
+        if file_manager:
+            assert fm.shown == [([uri], 'token-1'), ([uri], '')]
+            assert opened == []
+        else:
+            assert opened == ['token-1', None]
+
+    trio.run(main)
+
+
+def test_open_folder_passes_token(monkeypatch):
+    from rmfuse import fuse
+    seen = {}
+    monkeypatch.setattr(fuse.subprocess, 'Popen',
+                        lambda cmd, env=None, **kw: seen.update(cmd=cmd, env=env))
+    fuse.open_folder('/x', 'tok')
+    assert seen['cmd'] == ['xdg-open', '/x']
+    assert seen['env']['XDG_ACTIVATION_TOKEN'] == 'tok'
+    assert seen['env']['DESKTOP_STARTUP_ID'] == 'tok'
+    fuse.open_folder('/x')
+    assert seen['env'] is None
 
 
 def test_no_session_bus(monkeypatch, fresh_status):
