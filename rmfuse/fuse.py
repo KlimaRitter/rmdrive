@@ -1084,11 +1084,14 @@ async def install_update():
 _backing_up = False
 
 
-async def back_up_now():
+async def back_up_now(quiet=False):
+    """Back up everything.  `quiet` (for automatic backups) only reports
+    problems."""
     global _backing_up
     from . import backup
     if _backing_up:
-        status.notify('A backup is already running')
+        if not quiet:
+            status.notify('A backup is already running')
         return
     _backing_up = True
     try:
@@ -1102,9 +1105,25 @@ async def back_up_now():
     if result.failed:
         status.notify('Backup finished with problems',
                       f'{len(result.failed)} documents could not be saved.', urgent=True)
-    else:
+    elif not quiet:
         status.notify('Backup done', f'{result.summary}, in {backup.default_folder()}',
                       sound='complete')
+
+
+async def periodic_backup(every_hours):
+    """Back up on a schedule.  The time of the last backup is read from the
+    backup folder, so restarts and manual backups count."""
+    import time
+    from . import backup
+    while True:
+        wait = backup.seconds_until_due(every_hours, backup.last_backup(), time.time())
+        await trio.sleep(wait)
+        last = backup.last_backup()
+        if last is not None and time.time() - last < every_hours * 3600 - 60:
+            continue  # Backed up by hand meanwhile
+        await back_up_now(quiet=True)
+        if backup.last_backup() == last:
+            await trio.sleep(3600)  # It failed; try again in an hour
 
 
 async def run_pyfuse3(fs, options):
@@ -1168,6 +1187,9 @@ async def run_pyfuse3(fs, options):
             nursery.start_soon(fs.background_refresh, max(refresh, 30))
         if get_config('updates')['check']:
             nursery.start_soon(check_for_updates)
+        every = get_config('backup')['every_hours']
+        if every > 0:
+            nursery.start_soon(periodic_backup, every)
         if updates.updated_since_last_run():
             status.notify('RMfuse was updated', 'You are using the newest version.')
         await fuse.main()

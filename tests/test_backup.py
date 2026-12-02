@@ -95,3 +95,18 @@ def test_renamed_folder_moves_without_downloading(cloud, tmp_path):
     assert downloads(cloud) == 0
     assert (dest / 'Math' / 'Notes.zip').exists()
     assert not (dest / 'Maths' / 'Notes.zip').exists()
+
+
+def test_schedule():
+    day = 24 * 3600
+    assert backup.seconds_until_due(24, None, 1000) == 120          # Never backed up
+    assert backup.seconds_until_due(24, 1000, 1000 + 3600) == day - 3600
+    assert backup.seconds_until_due(24, 1000, 1000 + 2 * day) == 120  # Overdue
+
+
+def test_last_backup_is_read_from_the_folder(cloud, tmp_path):
+    dest = tmp_path / 'backup'
+    assert backup.last_backup(dest) is None
+    cloud.add_pdf('X')
+    run_backup(dest)
+    assert backup.last_backup(dest) is not None

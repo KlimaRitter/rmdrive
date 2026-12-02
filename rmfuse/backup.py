@@ -34,6 +34,22 @@ def default_folder():
     return Path(os.path.expanduser(folder))
 
 
+def last_backup(dest=None):
+    """time.time() of the last backup to `dest`, or None."""
+    dest = Path(dest) if dest else default_folder()
+    try:
+        return (dest / MANIFEST).stat().st_mtime
+    except OSError:
+        return None
+
+
+def seconds_until_due(every_hours, last, now, first_delay=120):
+    """How long to wait before the next automatic backup."""
+    if last is None:
+        return first_delay
+    return max(first_delay, last + every_hours * 3600 - now)
+
+
 def safe_name(name):
     name = (name or 'Untitled').replace('/', '∕').replace('\0', '')
     if name in ('.', '..'):
