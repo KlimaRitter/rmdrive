@@ -127,10 +127,12 @@ def test_backs_up_only_after_changes(monkeypatch):
 
     monkeypatch.setattr(items, 'get_tree', get_tree)
     monkeypatch.setattr(fuse, 'back_up_now', back_up_now)
+    from rmfuse import preferences
+    monkeypatch.setattr(preferences, 'refresh_seconds', lambda: 1)
 
     async def main():
         async with trio.open_nursery() as nursery:
-            nursery.start_soon(fuse.backup_on_changes, 1)
+            nursery.start_soon(fuse.backup_on_changes)
             await trio.sleep(3.5)          # No changes: one backup only
             state['root'] = 'b'
             await trio.sleep(2)

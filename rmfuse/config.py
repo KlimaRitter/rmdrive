@@ -58,6 +58,10 @@ DEFAULTS = {
         # Back up on its own whenever the regular check finds changes
         'auto': True,
     },
+    'welcome': {
+        # Set once the welcome screen has been shown
+        'shown': False,
+    },
     'updates': {
         # Look for new versions once a day, and offer them in the tray menu
         'check': True,

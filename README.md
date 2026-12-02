@@ -166,6 +166,17 @@ is doing. To stop it, use the tray menu, or:
 fusermount3 -u ~/remarkable
 ```
 
+### Welcome and setup
+
+The first time RMfuse starts, it opens a welcome page in your browser. It
+explains what RMfuse does and lets you choose the main settings: how
+documents appear, backups, starting at login and how often to check for
+changes. Changes apply at once. Open it again with **Welcome & setup…** in
+the tray menu.
+
+The page is served by RMfuse itself and only this computer can reach it. Its
+address holds a random key, and it stops after half an hour without use.
+
 ### Start at login
 
 ```

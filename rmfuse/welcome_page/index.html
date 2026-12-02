@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome to RMfuse</title>
+<link rel="icon" href="/assets/rmfuse.svg">
+<style>
+:root {
+  --bg: #fafafb; --card: #ffffff; --text: #1e1e22; --dim: #6b6b73; --line: #e3e3e7;
+  --accent: #3584e4; --accent-text: #ffffff; --soft: #f0f0f3; --ok: #26a269; --bad: #c01c28;
+  --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 1px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #222226; --card: #2e2e33; --text: #f2f2f4; --dim: #a3a3ab; --line: #3d3d44;
+    --accent: #78aeed; --accent-text: #1e1e22; --soft: #38383e; --ok: #57e389; --bad: #ff7b63;
+    --shadow: 0 1px 3px rgba(0,0,0,.4);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.55 Cantarell, "Noto Sans", "Segoe UI", system-ui, sans-serif;
+}
+main { max-width: 760px; margin: 0 auto; padding: 40px 16px 120px; }
+header { text-align: center; margin-bottom: 36px; }
+header img { width: 88px; height: 88px; }
+h1 { font-size: 30px; margin: 12px 0 4px; letter-spacing: -.01em; }
+header p { color: var(--dim); margin: 0; font-size: 18px; }
+h2 { font-size: 20px; margin: 0 0 6px; }
+section { margin-bottom: 28px; }
+.card {
+  background: var(--card); border-radius: 14px; box-shadow: var(--shadow);
+  padding: 22px 22px; border: 1px solid var(--line);
+}
+.card p { margin: 6px 0; }
+.dim { color: var(--dim); }
+.shot { margin: 16px 0 4px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.shot img { display: block; width: 100%; height: auto; }
+.caption { font-size: 14px; color: var(--dim); margin-top: 6px; }
+code { background: var(--soft); border-radius: 5px; padding: 1px 6px; font-size: 14px; }
+ul.plain { padding-left: 20px; margin: 8px 0; }
+ul.plain li { margin: 3px 0; }
+
+/* Choices */
+.modes { display: grid; gap: 10px; margin-top: 14px; }
+.mode {
+  display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; cursor: pointer;
+  border: 1.5px solid var(--line); border-radius: 12px; background: var(--card);
+}
+.mode:hover { border-color: var(--dim); }
+.mode.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.mode input { margin-top: 5px; accent-color: var(--accent); }
+.mode b { display: block; }
+.mode span { color: var(--dim); font-size: 15px; }
+
+.rows { margin-top: 14px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.row {
+  display: flex; align-items: center; gap: 14px; padding: 13px 16px; background: var(--card);
+}
+.row + .row { border-top: 1px solid var(--line); }
+.row .label { flex: 1; min-width: 0; }
+.row .label small { display: block; color: var(--dim); font-size: 14px; }
+.folder { display: flex; gap: 8px; flex: 1; min-width: 0; }
+.folder input {
+  flex: 1; min-width: 0; font: inherit; font-size: 15px; color: var(--text); background: var(--soft);
+  border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
+}
+select {
+  font: inherit; font-size: 15px; color: var(--text); background: var(--soft);
+  border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px;
+}
+button {
+  font: inherit; font-size: 15px; border: none; border-radius: 8px; padding: 8px 14px; cursor: pointer;
+  background: var(--soft); color: var(--text);
+}
+button:hover { filter: brightness(.96); }
+button.primary { background: var(--accent); color: var(--accent-text); font-weight: bold; padding: 11px 22px; }
+
+/* Switch */
+.switch { position: relative; width: 48px; height: 28px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.switch span {
+  position: absolute; inset: 0; background: var(--line); border-radius: 14px; cursor: pointer;
+  transition: background .15s;
+}
+.switch span::before {
+  content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px;
+  background: #fff; border-radius: 50%; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3);
+}
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::before { transform: translateX(20px); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch input:disabled + span { opacity: .45; cursor: default; }
+
+/* What's in a backup */
+.zip {
+  display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 14px 0 6px;
+  background: var(--soft); border-radius: 10px; padding: 14px 16px; font-size: 15px;
+}
+.zip .icon { font-size: 18px; line-height: 1.4; text-align: center; }
+
+.done { text-align: center; }
+.done p { color: var(--dim); }
+
+#toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0;
+  background: #303036; color: #fff; padding: 10px 18px; border-radius: 22px; font-size: 15px;
+  transition: opacity .2s, transform .2s; pointer-events: none; max-width: calc(100% - 32px);
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.bad { background: var(--bad); }
+
+@media (max-width: 560px) {
+  .row { flex-wrap: wrap; }
+  .folder { flex-basis: 100%; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/assets/rmfuse.svg" alt="">
+    <h1>Welcome to RMfuse</h1>
+    <p>Your reMarkable documents, as a folder on this computer.</p>
+  </header>
+
+  <section>
+    <div class="card">
+      <h2>Your files</h2>
+      <p>Everything in your reMarkable Cloud appears in <code id="mountpoint"></code>,
+         in the same folders as on the tablet. Open it from the RMfuse icon in the top bar.</p>
+      <ul class="plain">
+        <li>Copy a PDF or EPUB into the folder to send it to your tablet.</li>
+        <li>Rename, move and make folders as usual; the tablet follows.</li>
+        <li>Moving something to the trash puts it in the reMarkable trash.</li>
+      </ul>
+      <div class="shot"><img src="/assets/files.png" alt="The reMarkable folder in the file manager"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>How documents appear</h2>
+      <p class="dim">You can switch at any time in the menu; this is what RMfuse starts with.</p>
+      <div class="modes" id="modes"></div>
+      <div class="shot"><img src="/assets/annotations.png" alt="A PDF with handwriting drawn in"></div>
+      <div class="caption">“PDF with handwriting”: your notes, highlights and the page template, drawn into the PDF.</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>Backups</h2>
+      <p>RMfuse can keep a copy of every document on this computer. Whenever something changes on
+         the tablet, the changed documents are saved again, so the backup stays up to date.</p>
+      <p>Each document is saved as one <b>.zip</b> file, in the same folders as on the tablet. It holds
+         everything the tablet stores:</p>
+      <div class="zip">
+        <span class="icon">📄</span><span>The original PDF or EPUB, if there is one</span>
+        <span class="icon">✍️</span><span>Every page of handwriting, highlights and typed text</span>
+        <span class="icon">📐</span><span>Page templates, page order and settings</span>
+        <span class="icon">🏷️</span><span>The document’s name</span>
+      </div>
+      <p class="dim">To restore a document, copy its .zip back into the reMarkable folder.
+         reMarkable’s own apps can import it too. Documents you delete on the tablet stay in the backup.</p>
+      <div class="rows">
+        <div class="row">
+          <div class="label">Automatic backups<small id="lastBackup"></small></div>
+          <label class="switch"><input type="checkbox" id="backupAuto"><span></span></label>
+        </div>
+        <div class="row">
+          <div class="label" style="flex:none">Folder</div>
+          <div class="folder">
+            <input id="backupFolder" spellcheck="false" aria-label="Backup folder">
+            <button id="chooseFolder" type="button">Choose…</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>The RMfuse menu</h2>
+      <p>The icon in the top bar shows what RMfuse is doing: green when everything is in sync,
+         blue while it works, red if something is wrong. Its menu opens the folder, controls
+         backups and installs updates.</p>
+      <div class="shot" style="max-width:420px;margin-left:auto;margin-right:auto">
+        <img src="/assets/tray.png" alt="The RMfuse menu in the top bar"></div>
+      <p class="dim">You can open this page again from <b>Welcome &amp; setup…</b> in that menu.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>Starting and syncing</h2>
+      <div class="rows">
+        <div class="row">
+          <div class="label">Start at login<small>Mount the folder whenever you log in</small></div>
+          <label class="switch"><input type="checkbox" id="autostart"><span></span></label>
+        </div>
+        <div class="row">
+          <div class="label">Check for changes<small>How often to look for new things from the tablet</small></div>
+          <select id="refresh" aria-label="Check for changes"></select>
+        </div>
+        <div class="row">
+          <div class="label">Look for updates<small>Once a day; you choose when to install</small></div>
+          <label class="switch"><input type="checkbox" id="checkUpdates"><span></span></label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="done">
+    <h2>You’re all set</h2>
+    <p>Changes are saved as you make them.</p>
+    <button class="primary" id="openFolder" type="button">Open reMarkable folder</button>
+    <p class="dim" style="font-size:14px;margin-top:22px">RMfuse <span id="version"></span> ·
+      not affiliated with reMarkable AS</p>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const DATA = /*RMFUSE_DATA*/null;
+let settings = DATA.settings;
+const $ = id => document.getElementById(id);
+let toastTimer;
+
+function toast(text, bad) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.toggle('bad', !!bad);
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), bad ? 5000 : 1800);
+}
+
+async function api(name, body) {
+  const resp = await fetch('/api/' + name, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-RMfuse-Key': DATA.key},
+    body: JSON.stringify(body || {}),
+  });
+  const result = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(result.error || 'Something went wrong');
+  return result;
+}
+
+async function save(changes) {
+  try {
+    settings = await api('save', changes);
+    render();
+    toast('Saved');
+  } catch (error) {
+    toast(error.message, true);
+    render();
+  }
+}
+
+function render() {
+  $('mountpoint').textContent = settings.mountpoint || '~/remarkable';
+  $('version').textContent = settings.version;
+  for (const el of document.querySelectorAll('.mode')) {
+    const on = el.dataset.value === settings.mode;
+    el.classList.toggle('on', on);
+    el.querySelector('input').checked = on;
+  }
+  $('backupAuto').checked = settings.backup_auto;
+  $('lastBackup').textContent = settings.backup_auto ? settings.last_backup : 'Off';
+  if (document.activeElement !== $('backupFolder')) $('backupFolder').value = settings.backup_folder;
+  $('autostart').checked = settings.autostart;
+  $('autostart').disabled = !settings.autostart_available;
+  $('refresh').value = String(settings.refresh_seconds);
+  $('checkUpdates').checked = settings.check_updates;
+}
+
+for (const m of DATA.modes) {
+  const label = document.createElement('label');
+  label.className = 'mode';
+  label.dataset.value = m.value;
+  const input = document.createElement('input');
+  input.type = 'radio'; input.name = 'mode'; input.value = m.value;
+  const text = document.createElement('div');
+  const b = document.createElement('b'); b.textContent = m.label;
+  const span = document.createElement('span'); span.textContent = m.text;
+  text.append(b, span);
+  label.append(input, text);
+  input.addEventListener('change', () => save({mode: m.value}));
+  $('modes').append(label);
+}
+for (const r of DATA.refresh) {
+  const o = document.createElement('option');
+  o.value = String(r.value); o.textContent = r.label;
+  $('refresh').append(o);
+}
+// An unusual value from config.ini still shows
+if (![...$('refresh').options].some(o => o.value === String(settings.refresh_seconds))) {
+  const o = document.createElement('option');
+  o.value = String(settings.refresh_seconds);
+  o.textContent = `Every ${settings.refresh_seconds} seconds`;
+  $('refresh').append(o);
+}
+
+$('backupAuto').addEventListener('change', e => save({backup_auto: e.target.checked}));
+$('autostart').addEventListener('change', e => save({autostart: e.target.checked}));
+$('checkUpdates').addEventListener('change', e => save({check_updates: e.target.checked}));
+$('refresh').addEventListener('change', e => save({refresh_seconds: Number(e.target.value)}));
+$('backupFolder').addEventListener('change', e => save({backup_folder: e.target.value}));
+$('backupFolder').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+$('chooseFolder').addEventListener('click', async () => {
+  try {
+    const {folder} = await api('choose-folder');
+    if (folder) await save({backup_folder: folder});
+  } catch (error) { toast(error.message, true); }
+});
+$('openFolder').addEventListener('click', () => api('open-folder').catch(e => toast(e.message, true)));
+
+render();
+</script>
+</body>
+</html>
