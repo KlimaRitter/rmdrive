@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rM Drive: your reMarkable Cloud as a folder on Linux</title>
+<meta name="description" content="rM Drive shows your reMarkable Cloud as an ordinary folder on Linux. Drag PDFs in, drag documents out as PDFs with your handwriting.">
+<link rel="icon" href="rmdrive.svg">
+<style>
+:root {
+  --bg: #efede8; --card: #f8f7f3; --text: #1c1b19; --dim: #6b6862; --line: #d9d6cf;
+  --accent: #1c1b19; --accent-text: #f8f7f3; --soft: #e7e4dd;
+  --serif: Georgia, "Noto Serif", serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1b1a18; --card: #24231f; --text: #ece9e2; --dim: #a29e95; --line: #3a3833;
+          --accent: #ece9e2; --accent-text: #1b1a18; --soft: #2f2d29; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+       font: 16px/1.6 Inter, Cantarell, "Noto Sans", "Segoe UI", system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 48px 16px 40px; }
+h1, h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -.01em; }
+h1 { font-size: 44px; line-height: 1.15; margin: 14px 0 8px; }
+h2 { font-size: 26px; margin: 0 0 8px; }
+p { margin: 8px 0; }
+a { color: inherit; }
+code, pre { background: var(--soft); border-radius: 4px; font-size: 14px; }
+code { padding: 1px 6px; }
+pre { padding: 14px 16px; overflow-x: auto; margin: 12px 0; }
+.dim { color: var(--dim); }
+header { text-align: center; margin-bottom: 36px; }
+header img.logo { width: 84px; height: 84px; }
+header p.lead { font-size: 19px; max-width: 620px; margin: 0 auto; color: var(--dim); }
+.buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
+.btn { display: inline-block; padding: 10px 20px; border-radius: 6px; border: 1.5px solid var(--text);
+       text-decoration: none; font-weight: 600; }
+.btn.primary { background: var(--accent); color: var(--accent-text); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 26px; margin-bottom: 22px; }
+.shot { border-radius: 4px; overflow: hidden; border: 1px solid var(--line); margin-top: 16px; }
+.shot img { display: block; width: 100%; height: auto; }
+.hero { margin: 0 auto 30px; max-width: 800px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 22px; margin-bottom: 22px; }
+.grid .card { margin: 0; }
+.grid h3 { font-family: var(--serif); margin: 0 0 4px; font-size: 19px; }
+.two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 22px; align-items: start; }
+@media (max-width: 640px) { .two { grid-template-columns: 1fr; } h1 { font-size: 34px; } }
+footer { text-align: center; color: var(--dim); font-size: 14px; padding: 10px 16px 50px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img class="logo" src="rmdrive.svg" alt="">
+    <h1>Your reMarkable Cloud as a folder</h1>
+    <p class="lead">rM Drive shows your reMarkable Cloud as an ordinary folder on Linux. Moving files
+      to and from your tablet is as easy as with a USB stick.</p>
+    <div class="buttons">
+      <a class="btn primary" href="#install">Install</a>
+      <a class="btn" href="https://github.com/KlimaRitter/rmdrive">View on GitHub</a>
+    </div>
+  </header>
+
+  <div class="hero">
+    <a href="teaser.mp4"><img src="teaser.gif" style="width:100%;height:auto;border-radius:6px;border:1px solid var(--line)"
+      alt="A PDF is dragged into the reMarkable folder and appears on the tablet; handwriting written on the tablet appears in the folder as a PDF"></a>
+    <p class="dim" style="text-align:center;font-size:14px">16 seconds &middot; click for the video with sound</p>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h3>Upload</h3>
+      <p>Drag a PDF or EPUB into the folder. It is on your reMarkable the next time it syncs.</p></div>
+    <div class="card"><h3>Download</h3>
+      <p>Drag any document out and get a PDF with your handwriting, highlights and page templates drawn in.</p></div>
+    <div class="card"><h3>Backups</h3>
+      <p>Save every document, with its handwriting, to a local folder. Only changes are downloaded again.</p></div>
+  </div>
+
+  <div class="card">
+    <h2>Works with the file manager you already use</h2>
+    <p>Browse, open, rename, move and delete your documents with any file manager or command-line tool,
+       with previews of the pages.</p>
+    <div class="shot"><img src="screenshots/files-grid.png"
+      alt="GNOME Files showing the mounted remarkable folder as a grid with folders and documents with previews"></div>
+  </div>
+
+  <div class="card two">
+    <div>
+      <h2>Your handwriting, drawn into the PDF</h2>
+      <p>Annotations from current tablet software (3.0 and later) and older versions are drawn
+         by rM Drive's own renderer: pen strokes, highlighter, and text selections.</p>
+      <div class="shot"><img src="screenshots/annotations.png"
+        alt="A PDF page with pen strokes, a circled word with an arrow to a margin note and a highlighter mark"></div>
+    </div>
+    <div>
+      <h2>Tray icon</h2>
+      <p>Status, sync, updates, settings and start at login, all from the tray menu.</p>
+      <p class="dim" style="font-size:14px">On GNOME, install the &ldquo;AppIndicator and KStatusNotifierItem
+         Support&rdquo; extension for the icon. Without it, rM Drive opens its setup page at every start.</p>
+      <div class="shot"><img src="screenshots/tray-menu.png" alt="The rM Drive tray menu in GNOME"></div>
+    </div>
+  </div>
+
+  <div class="card" id="install">
+    <h2>Install</h2>
+    <p>For Arch, Debian/Ubuntu, Fedora and openSUSE. You need a reMarkable account with a tablet paired to it.</p>
+    <pre><code>curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash</code></pre>
+    <p class="dim">The installer sets up FUSE 3, rM Drive and the <code>rmdrive</code> command.
+       Full instructions are in the <a href="https://github.com/KlimaRitter/rmdrive#installation">README</a>.</p>
+  </div>
+
+  <div class="card">
+    <h2>Free and open source</h2>
+    <p>rM Drive is MIT licensed, a continuation of RMfuse with its own client for the current reMarkable Cloud.
+       Issues and ideas are welcome on <a href="https://github.com/KlimaRitter/rmdrive">GitHub</a>.</p>
+    <p class="dim" style="font-size:14px">rM Drive is not affiliated with or endorsed by reMarkable AS.</p>
+  </div>
+</main>
+<footer>rM Drive &middot; <a href="https://github.com/KlimaRitter/rmdrive/blob/master/LICENSE.txt">MIT license</a></footer>
+</body>
+</html>
