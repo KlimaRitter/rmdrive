@@ -173,6 +173,15 @@ class Desktop:
         self._changed = trio.Event()
         self._notify_send, self._notify_recv = trio.open_memory_channel(32)
         self._registered = False
+        self._tried = trio.Event()   # Set once registering with a tray has been tried
+
+    async def tray_available(self):
+        """Whether a tray host showed the icon (waits briefly for the attempt)."""
+        if not self.tray:
+            return False
+        with trio.move_on_after(5):
+            await self._tried.wait()
+        return self._registered
 
     # Running ------------------------------------------------------------------
 
@@ -192,6 +201,7 @@ class Desktop:
         except (OSError, KeyError, ValueError) as error:
             # No session bus: running outside a desktop session
             log.info(f'No desktop integration ({error})')
+            self._tried.set()
             task_status.started()
         finally:
             if self._queue_notification in status.notifiers:
@@ -229,6 +239,7 @@ class Desktop:
     async def _register(self):
         reply = await self.router.send_and_get_reply(
             new_method_call(WATCHER, 'RegisterStatusNotifierItem', 's', (self.bus_name,)))
+        self._tried.set()
         if reply.header.message_type == MessageType.error:
             if not self._registered:
                 log.warning('No system tray found.  On GNOME, install the '
