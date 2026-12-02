@@ -5,6 +5,8 @@ import os
 import shutil
 import subprocess
 
+from pathlib import Path
+
 import pytest
 import trio
 from jeepney import DBusAddress, MatchRule, new_method_call, new_method_return
@@ -109,6 +111,7 @@ def find(layout, label):
 
 
 def test_tray_and_notifications(session_bus, fresh_status):
+    from rmfuse import desktop as desktop_mod
     from rmfuse.desktop import Desktop
     log = []
 
@@ -182,6 +185,10 @@ def test_tray_and_notifications(session_bus, fresh_status):
                                         'iias', (0, -1, []))
             assert find(layout, 'Connected · synced just now')
             entry = find(layout, 'Install update (3 improvements)')
+            assert bytes(entry[1]['icon-data'][1]).startswith(b'\x89PNG')   # Blue icon
+            status_line = find(layout, 'Connected · synced just now')
+            assert bytes(status_line[1]['icon-data'][1]) == \
+                (Path(desktop_mod.__file__).parent / 'icons/menu/status-ok.png').read_bytes()
             await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
                             (entry[0], 'clicked', ('s', ''), 0))
             await trio.sleep(0.05)

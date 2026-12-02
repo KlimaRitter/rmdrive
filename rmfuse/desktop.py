@@ -48,9 +48,22 @@ ICONS = {STARTING: 'rmfuse-starting-symbolic', OK: 'rmfuse-ok-symbolic',
 MODES = [('annot', 'PDF with handwriting'), ('orig', 'Original files'),
          ('raw', 'reMarkable files (.zip)')]
 
-# Menu icons, from the desktop's icon theme
-STATUS_ICONS = {OK: 'emblem-ok-symbolic', BUSY: 'emblem-synchronizing-symbolic',
-                ERROR: 'dialog-warning-symbolic', STARTING: 'emblem-synchronizing-symbolic'}
+# Coloured menu icons, sent as images: green when connected, blue while busy,
+# red on errors, and blue for an available update.  Other menu icons come
+# from the desktop's icon theme.
+STATUS_ICONS = {OK: 'status-ok', BUSY: 'status-busy', ERROR: 'status-error',
+                STARTING: 'status-busy'}
+_icon_cache = {}
+
+
+def menu_icon(name):
+    """PNG data of one of our coloured menu icons, or None."""
+    if name not in _icon_cache:
+        try:
+            _icon_cache[name] = (ICON_DIR / 'menu' / f'{name}.png').read_bytes()
+        except OSError:
+            _icon_cache[name] = None
+    return _icon_cache[name]
 
 ITEM_XML = f'''<node>
  <interface name="{ITEM_IFACE}">
@@ -276,9 +289,12 @@ class Desktop:
         mode = self.actions.get_mode()
         update = self.actions.get_update() if self.actions.get_update else None
 
-        def entry(label, icon=None, **extra):
+        def entry(label, icon=None, image=None, **extra):
             props = {'label': ('s', label)}
-            if icon:
+            data = menu_icon(image) if image else None
+            if data:
+                props['icon-data'] = ('ay', data)
+            elif icon:
                 props['icon-name'] = ('s', icon)
             props.update(extra)
             return props
@@ -297,11 +313,12 @@ class Desktop:
             changes = f' ({update[1]} improvement{"s" if update[1] != 1 else ""})'
         items = {
             0: ({'children-display': ('s', 'submenu')}, top),
-            1: (entry(text, STATUS_ICONS.get(state), enabled=('b', False)), []),
+            1: (entry(text, image=STATUS_ICONS.get(state), enabled=('b', False)), []),
             2: (separator, []),
             3: (entry('Open reMarkable folder', 'folder-open-symbolic'), []),
             5: (entry('Sync now', 'view-refresh-symbolic'), []),
-            20: (entry(f'Install update{changes}', 'software-update-available-symbolic'), []),
+            20: (entry(f'Install update{changes}', 'software-update-available-symbolic',
+                       image='update'), []),
             6: (separator, []),
             30: (entry('Settings', 'emblem-system-symbolic',
                        **{'children-display': ('s', 'submenu')}), settings),

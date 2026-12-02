@@ -63,12 +63,12 @@ Schroll's work.
 
 | Your handwriting, drawn into the PDF | The tray menu |
 |---|---|
-| <img src="docs/screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note, a highlighter mark and a highlighted text selection" width="420"> | <img src="docs/screenshots/tray-menu.png" alt="The RMfuse tray menu: a status line, Open reMarkable folder, Sync now, Install update, a Settings submenu with the display modes, Start at login and Log out, and Quit and unmount" width="300"> |
+| <img src="docs/screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note, a highlighter mark and a highlighted text selection" width="420"> | <img src="docs/screenshots/tray-menu.png" alt="The RMfuse tray menu in GNOME: a status line with a green check, Open reMarkable folder, Sync now, Install update with a blue icon, Settings, and Quit and unmount" width="300"> |
 
 The screenshots use made-up sample documents. The annotated page and the
-terminal show real output from RMfuse. The tray menu is an illustration: it
-shows exactly the entries RMfuse provides, drawn in the style of GNOME, and
-it will look like the rest of your desktop.
+terminal show real output from RMfuse. The tray menu is an illustration of
+how GNOME draws it, with the entries RMfuse provides; other desktops draw it in
+their own style.
 
 ## Installation
 
