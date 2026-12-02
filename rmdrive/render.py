@@ -21,6 +21,7 @@ import logging
 import math
 import struct
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from reportlab.pdfgen import canvas as rl_canvas
@@ -47,6 +48,9 @@ MECHANICAL_PENCIL = (7, 13)
 ERASE_AREA = (8,)
 CALLIGRAPHY = (21,)
 SHADER = (23,)
+
+# Highlighter colours as the tablet shows them, where they differ from pens
+HIGHLIGHTER_PALETTE = {3: (255, 237, 117)}
 
 PALETTE = {
     0: (0, 0, 0),          # black
@@ -131,6 +135,7 @@ class TextLine:
     y: float
     text: str
     size: float
+    font: str = 'sans'     # 'serif', 'sans' or 'sans-bold'
 
 
 @dataclass
@@ -246,16 +251,44 @@ def _read_v6(data: bytes) -> PageContent:
     return PageContent(strokes, highlights, text_lines)
 
 
-# Typed text: offsets and line heights as found by rmc
+# Typed text.  Offsets and line heights as found by rmc; sizes and fonts
+# measured against the tablet: headings are set in a book serif, the rest in
+# a humanist sans.  EB Garamond and Noto Sans (both OFL, shipped in fonts/)
+# match them closely.
 TEXT_TOP_Y = -88
 LINE_HEIGHTS = {1: 70, 2: 150, 3: 70, 4: 35, 5: 35, 6: 35, 7: 35}
-TEXT_SIZES = {2: 44, 3: 30}  # heading, bold; others 28
+TEXT_SIZES = {2: 68}            # heading; everything else 30
+TEXT_FONTS = {2: 'serif', 3: 'sans-bold'}
+BULLETS = {4: '•  ', 5: '    ◦  '}
+# Drawings can be anchored to the start or the end of the typed text
+TEXT_START_ANCHOR = 281474976710654
+TEXT_END_ANCHOR = 281474976710655
+FONT_DIR = Path(__file__).parent / 'fonts'
+FONT_FILES = {'serif': 'EBGaramond-Regular.ttf', 'sans': 'NotoSans-Regular.ttf', 'sans-bold': 'NotoSans-Bold.ttf'}
+_registered_fonts = {}
+
+
+def pdf_font(kind):
+    """The reportlab name of one of our fonts (registered on first use), or a
+    built-in font if it can't be loaded."""
+    if kind not in _registered_fonts:
+        name = 'rmdrive-' + kind
+        try:
+            from reportlab.pdfbase import pdfmetrics
+            from reportlab.pdfbase.ttfonts import TTFont
+            pdfmetrics.registerFont(TTFont(name, str(FONT_DIR / FONT_FILES[kind])))
+        except Exception as error:
+            log.warning(f'Could not load the {kind} font: {error}')
+            name = {'serif': 'Times-Roman', 'sans-bold': 'Helvetica-Bold'}.get(kind, 'Helvetica')
+        _registered_fonts[kind] = name
+    return _registered_fonts[kind]
 
 
 def _read_text(tree):
     """Return lines of typed text, and the y positions of text anchors."""
     from rmscene.scene_items import CrdtId
-    anchors = {CrdtId(0, 281474976710654): 100, CrdtId(0, 281474976710655): 100}
+    top = 234 + TEXT_TOP_Y   # Where text starts on a page without any
+    anchors = {CrdtId(0, TEXT_START_ANCHOR): top, CrdtId(0, TEXT_END_ANCHOR): top}
     lines = []
     text = getattr(tree, 'root_text', None)
     if text is None:
@@ -268,16 +301,21 @@ def _read_text(tree):
         return lines, anchors
 
     y = text.pos_y + TEXT_TOP_Y
+    anchors[CrdtId(0, TEXT_START_ANCHOR)] = y
     for paragraph in doc.contents:
         style = int(getattr(paragraph.style, 'value', paragraph.style))
         anchors[paragraph.start_id] = y
+        # Drawings anchored to the end of the text sit where the last
+        # paragraph starts (measured against the tablet)
+        anchors[CrdtId(0, TEXT_END_ANCHOR)] = y
         for sub in paragraph.contents:
             for k in getattr(sub, 'i', []):
                 anchors[k] = y
         y += LINE_HEIGHTS.get(style, 70)
         content = str(paragraph).strip()
         if content:
-            lines.append(TextLine(text.pos_x, y, content, TEXT_SIZES.get(style, 28)))
+            lines.append(TextLine(text.pos_x, y, BULLETS.get(style, '') + content,
+                                  TEXT_SIZES.get(style, 30), TEXT_FONTS.get(style, 'sans')))
     return lines, anchors
 
 
@@ -296,7 +334,9 @@ def stroke_segments(stroke: Stroke):
     tool = stroke.tool
     base = stroke.thickness
     rgb = PALETTE.get(stroke.color, (0, 0, 0))
-    if stroke.rgba and (stroke.color == 9 or tool in HIGHLIGHTER):
+    if tool in HIGHLIGHTER:
+        rgb = HIGHLIGHTER_PALETTE.get(stroke.color, rgb)
+    if stroke.rgba and (stroke.color == 9 or tool in HIGHLIGHTER + SHADER):
         rgb = tuple(stroke.rgba[:3])
     if tool in ERASER + ERASE_AREA:
         return
@@ -333,8 +373,9 @@ def stroke_segments(stroke: Stroke):
         alpha = 0.7
     elif tool in PAINTBRUSH:
         seg_len = 2
-        width_fn = lambda p, last: 0.7 * ((1 + 1.4 * p.pressure / 255) * (p.width / 4)  # noqa: E731
-                                          - 0.5 * _tilt(p.direction) - (p.speed / 4) / 50)
+        # Measured against the tablet: about 0.6 of rmc's brush width
+        width_fn = lambda p, last: 0.42 * ((1 + 1.4 * p.pressure / 255) * (p.width / 4)  # noqa: E731
+                                           - 0.5 * _tilt(p.direction) - (p.speed / 4) / 50)
     elif tool in HIGHLIGHTER:
         width_fn = lambda p, last: max(p.width / 4, 15)  # noqa: E731
         alpha = HIGHLIGHT_ALPHA
@@ -419,9 +460,11 @@ def _draw_page(c, content: PageContent, page_w, page_h, scale, template=None,
     if on_pdf:
         c.setBlendMode('Multiply')
     for h in content.highlights:
-        rgb = tuple(h.rgba[:3]) if h.rgba else PALETTE.get(h.color, PALETTE[9])
+        rgb = (tuple(h.rgba[:3]) if h.rgba else
+               HIGHLIGHTER_PALETTE.get(h.color) or PALETTE.get(h.color, PALETTE[9]))
         c.setFillColorRGB(*(v / 255 for v in rgb))
-        c.setFillAlpha(HIGHLIGHT_ALPHA if on_pdf else 0.5)
+        # Solid on notebook pages, as the tablet shows them
+        c.setFillAlpha(HIGHLIGHT_ALPHA if on_pdf else 1.0)
         for x, y, w, hh in h.rects:
             c.rect(x, y, w, hh, stroke=0, fill=1)
     c.setFillAlpha(1)
@@ -436,7 +479,7 @@ def _draw_page(c, content: PageContent, page_w, page_h, scale, template=None,
         c.saveState()
         c.translate(line.x, line.y)
         c.scale(1, -1)
-        c.setFont('Helvetica', line.size)
+        c.setFont(pdf_font(line.font), line.size)
         c.drawString(0, 0, line.text)
         c.restoreState()
     c.restoreState()
