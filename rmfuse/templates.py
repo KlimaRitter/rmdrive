@@ -38,6 +38,48 @@ CHECKLIST_BOX_X = 86  # Left edge of the checkboxes
 CHECKLIST_LINE_X = 211  # Where the line beside each box starts
 CHECKLIST_DEADLINE_Y = 192  # The line for a deadline at the top
 PAGE_W, PAGE_H = 1404, 1872
+# The tablet lays its templates out from a square "paper" area centred on
+# the page; this is its left edge, from the left edge of the page.
+PAPER_X = PAGE_W / 2 - PAGE_H / 2
+
+# The tablet's own portrait templates, as layers measured in screen pixels
+# from the top left of the page:
+#   ('hlines', spacing, first y, 'down'/'up'/'both', left end)
+#   ('vlines', spacing, first x, 'right'/'both', top, bottom or None)
+#   ('vline', x), ('line', x1, y1, x2, y2)
+#   ('dots', spacing, first x, first y, 'down'/'up'/'both')
+#   ('checklist',)
+BUILTIN = {
+    'P Lines small': [('hlines', 52, 0, 'down', 0)],
+    'P Lines medium': [('hlines', 78.7, 177.8, 'down', 0)],
+    'P Lines large': [('hlines', 97, 162, 'down', 0)],
+    'P Lined heading': [('line', 218, 187, PAGE_W - 218, 187),
+                        ('hlines', 78.7, 287, 'down', 0)],
+    'P Lined top': [('hlines', 78.7, 1024, 'up', 0)],
+    'P Lined bottom': [('hlines', 78.7, 1005, 'down', 0)],
+    'P Margin small': [('hlines', 52, 154, 'down', 0), ('vline', PAPER_X + 478)],
+    'P Margin medium': [('hlines', 78.7, 177.8, 'down', 0), ('vline', PAPER_X + 478)],
+    'P Margin large': [('hlines', 97, 162, 'down', 0), ('vline', PAPER_X + 478)],
+    'P Grid small': [('hlines', 52, 0, 'both', 0), ('vlines', 52, PAPER_X - 25, 'both', 0, None)],
+    'P Grid medium': [('hlines', 78.3, 0, 'both', 0), ('vlines', 78.3, PAPER_X, 'both', 0, None)],
+    'P Grid large': [('hlines', 104, 0, 'both', 0), ('vlines', 104, PAPER_X - 78, 'both', 0, None)],
+    'P Grid margin med': [('hlines', 78.3, 0, 'both', PAPER_X + 469),
+                          ('vlines', 78.3, PAPER_X + 469, 'right', 0, None)],
+    'P Grid margin large': [('hlines', 104, 0, 'both', PAPER_X + 497),
+                            ('vlines', 104, PAPER_X + 497, 'right', 0, None)],
+    'P Grid top': [('hlines', 78.3, 939, 'up', 0), ('vlines', 78.3, PAPER_X, 'both', 0, 939)],
+    'P Grid bottom': [('hlines', 78.3, 1010, 'down', 0),
+                      ('vlines', 78.3, PAPER_X, 'both', 1010, None)],
+    'P Dots S': [('dots', 42.5, PAPER_X - 21, 0, 'both')],
+    'P Dots large': [('dots', 78, PAPER_X - 3, 0, 'both')],
+    'P Dots S top': [('dots', 42.5, PAPER_X - 21, 977.5, 'up')],
+    'P Dots S bottom': [('dots', 42.5, PAPER_X - 21, 978, 'down')],
+    'P US College': [('hlines', 62, 176, 'down', 0),
+                     ('vline', PAPER_X + 464), ('vline', PAPER_X + 474)],
+    'P US Legal': [('hlines', 56.5, 186, 'down', 0),
+                   ('vline', PAPER_X + 440), ('vline', PAPER_X + 450)],
+    'P Checklist': [('checklist',)],
+}
 
 
 def template_dirs():
@@ -161,66 +203,93 @@ def draw(c, name, width_px, height_px, alpha=0.3, cloud_templates=None):
         except Exception as error:
             log.warning(f'Could not draw template file {path}: {error}')
 
-    shape = describe(name)
-    if shape is None:
+    layers = BUILTIN.get(name) or _guess_layers(name)
+    if not layers:
         if name.lower() != 'blank':
             log.debug(f'Template {name!r} unknown; leaving the page blank')
         return False
-    kind, size, margin = shape
-    left, right = -width_px / 2, width_px / 2
-    # The tablet lays its templates out from a square "paper" area centred
-    # on the page; this is its left edge, relative to the page centre.
-    paper_x = -PAGE_H / 2
-
     c.saveState()
+    c.translate(-width_px / 2, 0)  # Layouts are measured from the left edge
     c.setStrokeColorRGB(0, 0, 0)
     c.setFillColorRGB(0, 0, 0)
     c.setStrokeAlpha(alpha)
     c.setFillAlpha(alpha)
-    c.setLineWidth(2)
+    c.setLineWidth(1.5)
+    for layer in layers:
+        _draw_layer(c, layer, width_px, height_px)
+    c.restoreState()
+    return True
 
-    def repeat(start, step, low, high):
-        value = start - math.ceil((start - low) / step) * step
-        while value <= high:
-            yield value
-            value += step
 
-    if kind == 'lines':
-        step, top = LINES[size]
-        for y in repeat(top, step, top, height_px):
-            c.line(left, y, right, y)
+def _steps(start, step, direction, low, high):
+    """Positions from `start` in steps, going 'down'/'right', 'up' or 'both'."""
+    first = start
+    if direction in ('up', 'both'):
+        first = start - math.floor((start - low) / step) * step
+    last = start
+    if direction in ('down', 'right', 'both'):
+        last = start + math.floor((high - start) / step) * step
+    count = int(round((last - first) / step)) + 1
+    return [first + i * step for i in range(max(count, 0))]
+
+
+def _draw_layer(c, layer, width, height):
+    kind = layer[0]
+    if kind == 'hlines':  # step, first y, direction, left end
+        _, step, y0, direction, x0 = layer
+        for y in _steps(y0, step, direction, 0, height):
+            c.line(x0, y, width, y)
+    elif kind == 'vlines':  # step, first x, direction, top, bottom
+        _, step, x0, direction, top, bottom = layer
+        bottom = height if bottom is None else bottom
+        for x in _steps(x0, step, direction, 0, width):
+            c.line(x, top, x, bottom)
+    elif kind == 'vline':
+        c.line(layer[1], 0, layer[1], height)
+    elif kind == 'line':
+        c.line(*layer[1:])
+    elif kind == 'dots':  # step, first x, first y, direction of rows
+        _, step, x0, y0, direction = layer
+        xs = _steps(x0, step, 'both', 0, width)
+        for y in _steps(y0, step, direction, 0, height):
+            for x in xs:
+                c.rect(x, y, 2.5, 2.5, stroke=0, fill=1)
     elif kind == 'checklist':
         # A line for the deadline at the top, then a box and line per row
-        c.line(left, CHECKLIST_DEADLINE_Y, right, CHECKLIST_DEADLINE_Y)
+        c.line(0, CHECKLIST_DEADLINE_Y, width, CHECKLIST_DEADLINE_Y)
         c.saveState()
-        c.translate(left + PAGE_W / 2 + 522, 152 + 24 * 0.8)
+        c.translate(PAGE_W / 2 + 522, 152 + 24 * 0.8)
         c.scale(1, -1)
         c.setFont('Helvetica', 24)
         c.drawString(0, 0, 'Deadline')
         c.restoreState()
         y = CHECKLIST_TOP
-        while y < height_px:
-            c.rect(left + CHECKLIST_BOX_X, y, CHECKLIST_BOX, CHECKLIST_BOX, stroke=1, fill=0)
-            line_y = y + CHECKLIST_BOX
-            c.line(left + CHECKLIST_LINE_X, line_y, right, line_y)
+        while y < height:
+            c.rect(CHECKLIST_BOX_X, y, CHECKLIST_BOX, CHECKLIST_BOX, stroke=1, fill=0)
+            c.line(CHECKLIST_LINE_X, y + CHECKLIST_BOX, width, y + CHECKLIST_BOX)
             y += CHECKLIST_ROW
+
+
+def _guess_layers(name):
+    """Layers for a template we don't know, guessed from its name."""
+    shape = describe(name)
+    if shape is None or name.startswith('LS '):
+        return None
+    kind, size, margin = shape
+    if kind == 'lines':
+        step, top = LINES[size]
+        layers = [('hlines', step, top, 'down', 0)]
     elif kind == 'grid':
         step, offset = GRIDS[size]
-        for x in repeat(paper_x + offset, step, left, right):
-            c.line(x, 0, x, height_px)
-        for y in repeat(0, step, 0, height_px):
-            c.line(left, y, right, y)
+        layers = [('hlines', step, 0, 'both', 0), ('vlines', step, PAPER_X + offset, 'both', 0, None)]
     elif kind == 'dots':
         step, offset = DOTS[size]
-        for y in repeat(0, step, 0, height_px):
-            for x in repeat(paper_x + offset, step, left, right):
-                c.rect(x, y, 2.5, 2.5, stroke=0, fill=1)
-
+        layers = [('dots', step, PAPER_X + offset, 0, 'both')]
+    else:
+        layers = [('checklist',)]
     if margin:
-        x = paper_x + MARGIN_X
-        c.line(x, 0, x, height_px)
-    c.restoreState()
-    return True
+        layers.append(('vline', PAPER_X + MARGIN_X))
+    return layers
 
 
 def _draw_file(c, path, width_px, height_px, alpha):
