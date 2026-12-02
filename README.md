@@ -2,11 +2,16 @@
 
 *Formerly RMfuse.*
 
-rMdrive shows your reMarkable Cloud as an ordinary folder on your computer.
-Your documents appear as PDF files with your handwriting drawn in, or in
-their original form, and you can browse, open, copy, rename, move and delete
-them with any file manager or command-line tool. Files you copy into the
-folder are uploaded to your reMarkable.
+rMdrive shows your reMarkable Cloud as an ordinary folder on your computer,
+so moving files to and from your tablet is as easy as with a USB stick:
+
+- **Upload:** drag a PDF or EPUB into the folder, and it's on your
+  reMarkable the next time it syncs.
+- **Download:** drag any document out of the folder, and you get a PDF with
+  your handwriting, highlights and page templates drawn in.
+
+You can also browse, open, rename, move and delete your documents with any
+file manager or command-line tool.
 
 It is a [FUSE](https://github.com/libfuse/libfuse) filesystem for Linux, with a tray icon,
 automatic backups and a setup page.
@@ -266,9 +271,12 @@ away.
 
 ### Changing things
 
-- **Uploading:** copy PDF or EPUB files into the folder. They appear on your
-  reMarkable the next time it syncs. Other kinds of files are refused, with a
-  notification.
+- **Uploading:** drag or copy PDF or EPUB files into the folder. They appear
+  on your reMarkable the next time it syncs. Other kinds of files are refused,
+  with a notification.
+- **Downloading:** drag or copy documents out of the folder. What you get
+  depends on the mode (see above): a PDF with your handwriting drawn in, the
+  original file, or the complete reMarkable document as a `.zip`.
 - **Folders:** create, rename, move and delete them as usual.
 - **Renaming and moving** documents is passed on to the cloud.
 - **Deleting** moves documents to the reMarkable trash, shown as the hidden
