@@ -1111,6 +1111,21 @@ async def back_up_now(quiet=False):
     return result
 
 
+_auto_backup = [True]
+
+
+def set_auto_backup(enable):
+    from . import backup
+    from .config import set_option
+    set_option('backup', 'auto', enable)
+    _auto_backup[0] = enable
+    if enable:
+        status.notify('Automatic backups are on',
+                      f'Documents are saved to {backup.default_folder()} when they change.')
+    else:
+        status.notify('Automatic backups are off')
+
+
 async def backup_on_changes(seconds):
     """Back up whenever the file list has changed: checked as often as the
     file list is refreshed, so the backup follows the tablet closely.  Only
@@ -1125,7 +1140,8 @@ async def backup_on_changes(seconds):
             current = tree.root_hash
         except Exception:
             current = None
-        if current is not None and current != backed_up and time.monotonic() >= retry_at:
+        if (_auto_backup[0] and current is not None and current != backed_up
+                and time.monotonic() >= retry_at):
             result = await back_up_now(quiet=True)
             if result is not None and not result.failed:
                 backed_up = result.root_hash
@@ -1178,7 +1194,9 @@ async def run_pyfuse3(fs, options):
                               quit=fuse.terminate, get_autostart=service.is_enabled,
                               set_autostart=change_autostart, logout=do_logout,
                               get_update=lambda: status.update,
-                              install_update=install_update, backup=back_up_now)
+                              install_update=install_update,
+                              get_backups=lambda: _auto_backup[0],
+                              set_backups=set_auto_backup)
             desktop = Desktop(actions, tray=options.tray,
                               notifications=options.notifications)
 
@@ -1195,8 +1213,8 @@ async def run_pyfuse3(fs, options):
             nursery.start_soon(fs.background_refresh, max(refresh, 30))
         if get_config('updates')['check']:
             nursery.start_soon(check_for_updates)
-        if get_config('backup')['auto']:
-            nursery.start_soon(backup_on_changes, max(refresh, 30) if refresh > 0 else 3600)
+        _auto_backup[0] = get_config('backup')['auto']
+        nursery.start_soon(backup_on_changes, max(refresh, 30) if refresh > 0 else 3600)
         if updates.updated_since_last_run():
             status.notify('RMfuse was updated', 'You are using the newest version.')
         await fuse.main()

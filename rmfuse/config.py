@@ -96,6 +96,18 @@ def get_config(section=None):
         return to_dict(config[section], DEFAULTS[section])
     return to_dict(config, DEFAULTS)
 
+def set_option(section, key, value):
+    """Change one setting in the config file, keeping the others."""
+    config = ConfigParser()
+    if CONFIG_FILE.is_file():
+        config.read(CONFIG_FILE)
+    if not config.has_section(section):
+        config.add_section(section)
+    config.set(section, key, str(value).lower() if isinstance(value, bool) else str(value))
+    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with CONFIG_FILE.open('w') as fout:
+        config.write(fout)
+
 def write_default_config():
     config = ConfigParser()
     config.read_dict(DEFAULTS)

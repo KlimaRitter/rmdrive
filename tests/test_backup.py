@@ -138,3 +138,15 @@ def test_backs_up_only_after_changes(monkeypatch):
 
     trio.run(main, clock=trio.testing.MockClock(autojump_threshold=0))
     assert runs == ['a', 'b']
+
+
+def test_set_option_keeps_other_settings(tmp_path, monkeypatch):
+    from rmfuse import config
+    path = tmp_path / 'config.ini'
+    path.write_text('[mount]\nrefresh_seconds = 120\n')
+    monkeypatch.setattr(config, 'CONFIG_FILE', path)
+    config.set_option('backup', 'auto', False)
+    assert config.get_config('backup')['auto'] is False
+    assert config.get_config('mount')['refresh_seconds'] == 120
+    config.set_option('backup', 'auto', True)
+    assert config.get_config('backup')['auto'] is True

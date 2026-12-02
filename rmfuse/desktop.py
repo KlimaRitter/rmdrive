@@ -123,7 +123,7 @@ class Actions:
 
     def __init__(self, open_folder, set_mode, get_mode, refresh, quit,
                  get_autostart=None, set_autostart=None, logout=None,
-                 get_update=None, install_update=None, folder=None, backup=None):
+                 get_update=None, install_update=None, folder=None, get_backups=None, set_backups=None):
         self.open_folder = open_folder     # called with an activation token or None
         self.folder = folder               # the mount point, to show via FileManager1
         self.set_mode = set_mode
@@ -135,7 +135,8 @@ class Actions:
         self.logout = logout
         self.get_update = get_update          # None, or (commit, number of changes)
         self.install_update = install_update
-        self.backup = backup
+        self.get_backups = get_backups     # automatic backups on?
+        self.set_backups = set_backups
 
 
 class Desktop:
@@ -310,12 +311,12 @@ class Desktop:
 
         separator = {'type': ('s', 'separator')}
         top = [1, 2, 3, 5]
-        if self.actions.backup:
-            top.append(11)
         if update and self.actions.install_update:
             top.append(20)
         top += [6, 30, 8, 9]
         settings = [31] + [40 + i for i in range(len(MODES))] + [32, 7]
+        if self.actions.set_backups:
+            settings.append(11)
         if self.actions.logout:
             settings.append(10)
 
@@ -328,7 +329,6 @@ class Desktop:
             2: (separator, []),
             3: (entry('Open reMarkable folder', 'folder-open-symbolic'), []),
             5: (entry('Sync now', 'view-refresh-symbolic'), []),
-            11: (entry('Back up now', 'document-save-symbolic'), []),
             20: (entry(f'Install update{changes}', 'software-update-available-symbolic',
                        image='update'), []),
             6: (separator, []),
@@ -340,6 +340,9 @@ class Desktop:
                 'toggle-type': ('s', 'checkmark'),
                 'toggle-state': ('i', 1 if self._autostart() else 0),
                 'enabled': ('b', self.actions.set_autostart is not None)}), []),
+            11: (entry('Automatic backups', 'document-save-symbolic', **{
+                'toggle-type': ('s', 'checkmark'),
+                'toggle-state': ('i', 1 if self._backups() else 0)}), []),
             10: (entry('Log out…', 'system-log-out-symbolic'), []),
             8: (separator, []),
             9: (entry('Quit and unmount', 'media-eject-symbolic'), []),
@@ -348,6 +351,12 @@ class Desktop:
             items[40 + i] = ({'label': ('s', label), 'toggle-type': ('s', 'radio'),
                               'toggle-state': ('i', 1 if name == mode else 0)}, [])
         return items
+
+    def _backups(self):
+        try:
+            return bool(self.actions.get_backups and self.actions.get_backups())
+        except Exception:
+            return False
 
     def _autostart(self):
         try:
@@ -417,9 +426,11 @@ class Desktop:
             # This asks for confirmation; don't hold up the menu meanwhile
             self._nursery.start_soon(actions.logout)
             return
-        elif item_id == 11 and actions.backup:
-            self._nursery.start_soon(actions.backup)
-            return
+        elif item_id == 11 and actions.set_backups:
+            try:
+                actions.set_backups(not self._backups())
+            except Exception as error:
+                status.notify('RMfuse', f'Could not change backups: {error}', urgent=True)
         elif item_id == 20 and actions.install_update:
             self._nursery.start_soon(actions.install_update)
             return

@@ -271,19 +271,21 @@ accounts.
 
 ### Backups
 
-Choose **Back up now** in the tray menu, or run
+While RMfuse runs, it keeps a backup of every document in
+`~/reMarkable-backup`: whenever its regular check of the cloud (every minute)
+finds changes, the changed documents are saved. It only tells you if
+something goes wrong. Turn this on or off with **Settings → Automatic
+backups** in the tray menu.
+
+Each document is a `.zip` with all its pages and handwriting, in the same
+folders as on the tablet. Documents you delete on the tablet stay in the
+backup. To save somewhere else, set the folder in the settings.
+
+To back up once without mounting, for example to a USB stick, run
 
 ```bash
-rmfuse --backup
+rmfuse --backup /media/usb/remarkable
 ```
-
-RMfuse also backs up on its own: whenever its regular check of the cloud
-(every minute) finds changes, the changed documents are saved. It only tells
-you if something goes wrong. Every document is saved to `~/reMarkable-backup` as a `.zip` with all its
-pages and handwriting, in the same folders as on the tablet. The next backup
-only downloads documents that changed, so it is quick. Documents you delete
-on the tablet stay in the backup. Give a folder to save somewhere else
-(`rmfuse --backup /media/usb/remarkable`), or set it in the settings.
 
 To restore a document, copy its `.zip` into the RMfuse folder (see above);
 reMarkable's own apps can also import it.

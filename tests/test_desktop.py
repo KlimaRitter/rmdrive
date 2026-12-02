@@ -91,7 +91,14 @@ def make_actions(log):
     async def install_update():
         log.append('update')
 
-    return Actions(open_folder=lambda token=None: log.append('open'),
+    backups = [True]
+
+    def set_backups(on):
+        backups[0] = on
+        log.append(f'backups {on}')
+
+    return Actions(get_backups=lambda: backups[0], set_backups=set_backups,
+                   open_folder=lambda token=None: log.append('open'),
                    set_mode=lambda m: (mode.__setitem__(0, m), log.append(f'mode {m}')),
                    get_mode=lambda: mode[0], refresh=refresh,
                    quit=lambda: log.append('quit'),
@@ -195,6 +202,17 @@ def test_tray_and_notifications(session_bus, fresh_status):
             await trio.sleep(0.05)
             assert log[-1] == 'update'
             update[0] = None
+
+            # Automatic backups: a checkmark in the settings
+            entry = find(layout, 'Automatic backups')
+            assert entry[1]['toggle-state'][1] == 1
+            assert find(layout, 'Back up now') is None
+            await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
+                            (entry[0], 'clicked', ('s', ''), 0))
+            _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu', 'GetLayout',
+                                        'iias', (0, -1, []))
+            assert find(layout, 'Automatic backups')[1]['toggle-state'][1] == 0
+            assert log[-1] == 'backups False'
 
             # Errors are shown and notified
             fresh_status.error('Cannot reach the reMarkable Cloud')
