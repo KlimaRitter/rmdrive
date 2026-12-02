@@ -229,7 +229,7 @@ if [ "$was_running" = 1 ] && systemctl --user is-enabled --quiet rmdrive 2>/dev/
     systemctl --user start rmdrive || true
 fi
 printf '\n%srMdrive %s is installed.%s\n' "$green" "$version" "$reset"
-echo "You'll find it as \"reMarkable Cloud\" in your app menu."
+echo "You'll find it as \"rM Drive\" in your app menu."
 case ":$PATH:" in
     *":$BIN:"*) cmd=rmdrive ;;
     *) cmd="$BIN/rmdrive"

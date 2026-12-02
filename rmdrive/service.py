@@ -113,14 +113,14 @@ def icon_path():
 def desktop_entry_text():
     return f"""[Desktop Entry]
 Type=Application
-Name=reMarkable Cloud
-GenericName=reMarkable files
+Name=rM Drive
+GenericName=reMarkable Cloud
 Comment=Open the files in your reMarkable Cloud as a folder
 Exec={_rmdrive_command()} --launch
 Icon=rmdrive
 Terminal=false
 Categories=Utility;FileTools;
-Keywords=remarkable;tablet;pdf;cloud;rmdrive;
+Keywords=remarkable;tablet;pdf;cloud;rmdrive;rmfuse;
 StartupNotify=false
 X-GNOME-UsesNotifications=true
 """
