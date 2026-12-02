@@ -3,7 +3,8 @@
 """Noticing and installing updates.
 
 The installer records where rM Drive came from (repository, branch and commit)
-in rmdrive-install.json in its environment.  Once a day, rM Drive asks GitHub
+in rmdrive-install.json in its environment.  Soon after starting, then once a
+day (or when asked from the menu), rM Drive asks GitHub
 for the newest commit on that branch, and offers an update if it differs.
 The update runs the installer's --update mode, which needs no password.
 """
@@ -22,7 +23,7 @@ import httpx
 log = logging.getLogger(__name__)
 
 CHECK_EVERY_SECONDS = 24 * 60 * 60
-FIRST_CHECK_SECONDS = 60
+FIRST_CHECK_SECONDS = 5    # Soon after starting, once the network is up
 GITHUB_RE = re.compile(r'github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$')
 
 

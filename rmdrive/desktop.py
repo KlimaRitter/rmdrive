@@ -135,7 +135,7 @@ class Actions:
 
     def __init__(self, open_folder, set_mode, get_mode, refresh, quit,
                  get_autostart=None, set_autostart=None, logout=None,
-                 get_update=None, install_update=None, folder=None, get_backups=None, set_backups=None,
+                 get_update=None, install_update=None, check_updates=None, folder=None, get_backups=None, set_backups=None,
                  backup_folder=None, open_backup_folder=None, backup_status=None,
                  change_backup_folder=None, open_welcome=None, open_about=None):
         self.open_folder = open_folder     # called with an activation token or None
@@ -149,6 +149,7 @@ class Actions:
         self.logout = logout
         self.get_update = get_update          # None, or (commit, number of changes)
         self.install_update = install_update
+        self.check_updates = check_updates    # async: look for an update now
         self.get_backups = get_backups     # automatic backups on?
         self.set_backups = set_backups
         self.backup_folder = backup_folder            # callable: where backups go
@@ -348,6 +349,8 @@ class Desktop:
         top = [1] + [60 + i for i in range(len(activity_lines))] + [2, 3, 5]
         if update and self.actions.install_update:
             top.append(20)
+        elif self.actions.check_updates:
+            top.append(21)
         top.append(6)
         backups = []
         if self.actions.set_backups or self.actions.backup_folder:
@@ -378,6 +381,7 @@ class Desktop:
             2: (separator, []),
             3: (entry('Open reMarkable folder', 'folder-open-symbolic'), []),
             5: (entry('Sync now', 'view-refresh-symbolic'), []),
+            21: (entry('Check for updates', 'system-search-symbolic', image='search'), []),
             20: (entry(f'Install update{changes}', 'software-update-available-symbolic',
                        image='update'), []),
             6: (separator, []),
@@ -511,6 +515,9 @@ class Desktop:
                 actions.set_backups(not self._backups())
             except Exception as error:
                 status.notify('rM Drive', f'Could not change backups: {error}', urgent=True)
+        elif item_id == 21 and actions.check_updates:
+            self._nursery.start_soon(actions.check_updates)
+            return
         elif item_id == 20 and actions.install_update:
             self._nursery.start_soon(actions.install_update)
             return

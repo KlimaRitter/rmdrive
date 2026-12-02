@@ -1057,27 +1057,47 @@ def launch(options):
     return None
 
 
-async def check_for_updates():
-    """Look for a newer version on GitHub now and then, and offer it."""
+_announced = {}   # 'commit': the update last announced in a notification
+
+
+async def check_updates_now(manual=False):
+    """Ask GitHub for a newer version and show it in the menu.  When the user
+    asked (`manual`), always say what came of it.  Returns the update or None."""
     info = updates.install_info()
     if info is None:
-        return  # Not installed with the installer
-    await trio.sleep(updates.FIRST_CHECK_SECONDS)
-    announced = None
-    while True:
-        if not get_config('updates')['check']:
-            await trio.sleep(3600)  # Turned off in the settings; look again later
-            continue
+        if manual:
+            status.notify('rM Drive', 'This copy was not installed with the installer, '
+                          'so it can\'t update itself.')
+        return None
+    with status.busy('Checking for updates'):
         try:
             found = await updates.latest(info)
         except Exception as error:
             log.debug(f'Update check failed: {error}')
-            found = status.update
-        status.set_update(found)
-        if found and found[0] != announced:
-            announced = found[0]
-            status.notify('An update for rM Drive is available',
-                          'Install it from the rM Drive menu in the top bar.')
+            if manual:
+                status.notify('Could not check for updates', str(error) or 'No connection')
+            return status.update
+    status.set_update(found)
+    if found and (manual or found[0] != _announced.get('commit')):
+        _announced['commit'] = found[0]
+        status.notify('An update for rM Drive is available',
+                      'Install it from the rM Drive menu in the top bar.')
+    elif manual:
+        status.notify('rM Drive is up to date', 'You are using the newest version.')
+    return found
+
+
+async def check_for_updates():
+    """Look for a newer version on GitHub soon after starting, then once a
+    day, and offer it."""
+    if updates.install_info() is None:
+        return  # Not installed with the installer
+    await trio.sleep(updates.FIRST_CHECK_SECONDS)
+    while True:
+        if not get_config('updates')['check']:
+            await trio.sleep(3600)  # Turned off in the settings; look again later
+            continue
+        await check_updates_now()
         await trio.sleep(updates.CHECK_EVERY_SECONDS)
 
 
@@ -1277,6 +1297,7 @@ async def run_pyfuse3(fs, options):
                               set_autostart=change_autostart, logout=do_logout,
                               get_update=lambda: status.update,
                               install_update=install_update,
+                              check_updates=lambda: check_updates_now(manual=True),
                               get_backups=lambda: _auto_backup[0],
                               set_backups=set_auto_backup,
                               backup_folder=backup_folder,
