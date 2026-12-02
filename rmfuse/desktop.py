@@ -274,7 +274,8 @@ class Desktop:
             'IconName': ('s', icon),
             'AttentionIconName': ('s', ICONS[ERROR]),
             'IconThemePath': ('s', str(ICON_DIR)),
-            'ToolTip': ('(sa(iiay)ss)', (icon, [], 'reMarkable Cloud', text)),
+            'ToolTip': ('(sa(iiay)ss)', (icon, [], 'reMarkable Cloud',
+                                         '\n'.join(status.activities) or text)),
             'ItemIsMenu': ('b', False),
             'Menu': ('o', MENU_PATH),
         }
@@ -310,7 +311,13 @@ class Desktop:
             return props
 
         separator = {'type': ('s', 'separator')}
-        top = [1, 2, 3, 5]
+        # Everything under way, one line each: the first is in the status line
+        MAX_ACTIVITY_LINES = 4
+        more = status.activities[1:] if state == BUSY else status.activities
+        activity_lines = more[:MAX_ACTIVITY_LINES]
+        if len(more) > MAX_ACTIVITY_LINES:
+            activity_lines[-1] = f'and {len(more) - MAX_ACTIVITY_LINES + 1} more'
+        top = [1] + [60 + i for i in range(len(activity_lines))] + [2, 3, 5]
         if update and self.actions.install_update:
             top.append(20)
         top += [6, 30, 8, 9]
@@ -347,6 +354,8 @@ class Desktop:
             8: (separator, []),
             9: (entry('Quit and unmount', 'media-eject-symbolic'), []),
         }
+        for i, line in enumerate(activity_lines):
+            items[60 + i] = (entry(line, image=STATUS_ICONS[BUSY], enabled=('b', False)), [])
         for i, (name, label) in enumerate(MODES):
             items[40 + i] = ({'label': ('s', label), 'toggle-type': ('s', 'radio'),
                               'toggle-state': ('i', 1 if name == mode else 0)}, [])

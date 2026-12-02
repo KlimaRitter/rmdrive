@@ -8,6 +8,7 @@ listeners are plain callables that must not block.
 """
 
 import contextlib
+import contextvars
 import logging
 import time
 
@@ -20,6 +21,39 @@ ERROR = 'error'
 
 # Don't repeat the same error notification more often than this
 ERROR_REPEAT_SECONDS = 300
+
+
+# The busy task the running code belongs to, so deeper code can report
+# progress on it
+current_task = contextvars.ContextVar('current_task', default=None)
+
+
+class Task:
+    """Work under way; its description can change as it progresses."""
+
+    def __init__(self, owner, key):
+        self._owner = owner
+        self._key = key
+
+    def set(self, description):
+        tasks = self._owner.tasks
+        if self._key in tasks and tasks[self._key] != description:
+            tasks[self._key] = description
+            self._owner._changed()
+
+    def set_from_thread(self, description):
+        """Like set(), from a worker thread started with trio.to_thread."""
+        import trio
+        try:
+            trio.lowlevel.current_task()
+        except RuntimeError:
+            pass
+        else:
+            return self.set(description)  # Already in the trio loop
+        try:
+            trio.from_thread.run_sync(self.set, description)
+        except Exception:
+            pass
 
 
 class Status:
@@ -65,15 +99,19 @@ class Status:
 
     @contextlib.contextmanager
     def busy(self, description):
-        """Mark work under way, e.g. `with status.busy('Rendering x'):`"""
-        task = self._next_task
+        """Mark work under way, e.g. `with status.busy('Rendering x') as task:`.
+        `task.set(...)` updates the description."""
+        key = self._next_task
         self._next_task += 1
-        self.tasks[task] = description
+        self.tasks[key] = description
+        task = Task(self, key)
+        token = current_task.set(task)
         self._changed()
         try:
-            yield
+            yield task
         finally:
-            del self.tasks[task]
+            current_task.reset(token)
+            del self.tasks[key]
             self._changed()
 
     def set_mode(self, mode):
@@ -106,9 +144,13 @@ class Status:
         if self.state == ERROR:
             return ERROR, self.message
         if self.tasks:
-            return BUSY, next(iter(self.tasks.values())) + (
-                f' (+{len(self.tasks) - 1} more)' if len(self.tasks) > 1 else '')
+            return BUSY, next(iter(self.tasks.values()))
         return self.state, self.message
+
+    @property
+    def activities(self):
+        """Descriptions of all work under way, oldest first."""
+        return list(self.tasks.values())
 
     def _changed(self):
         for listener in list(self.listeners):

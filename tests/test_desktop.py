@@ -149,6 +149,14 @@ def test_tray_and_notifications(session_bus, fresh_status):
                                          'GetAll', 's', ('org.kde.StatusNotifierItem',)))[0]
                 assert props['IconName'][1] == 'rmfuse-busy-symbolic'
                 assert props['ToolTip'][1][3] == 'Rendering Notes'
+                # Every task gets a line, and its text can change
+                with fresh_status.busy('Backing up') as task:
+                    task.set('Backing up · 3 of 10 documents')
+                    await trio.sleep(0.05)
+                    _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu',
+                                                'GetLayout', 'iias', (0, -1, []))
+                    labels = [c[1][1].get('label', ('s', ''))[1] for c in layout[2]]
+                    assert labels[:2] == ['Rendering Notes', 'Backing up · 3 of 10 documents']
             _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu', 'GetLayout',
                                         'iias', (0, -1, []))
             assert find(layout, 'Connected')

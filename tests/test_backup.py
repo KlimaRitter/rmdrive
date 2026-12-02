@@ -150,3 +150,21 @@ def test_set_option_keeps_other_settings(tmp_path, monkeypatch):
     assert config.get_config('mount')['refresh_seconds'] == 120
     config.set_option('backup', 'auto', True)
     assert config.get_config('backup')['auto'] is True
+
+
+def test_task_progress_from_a_thread():
+    from rmfuse.status import Status, current_task
+    st = Status()
+    seen = []
+    st.listeners.append(lambda: seen.append(st.activities))
+
+    async def main():
+        with st.busy('Opening X') as task:
+            assert current_task.get() is task
+            await trio.to_thread.run_sync(task.set_from_thread, 'Opening X · 50%')
+            task.set_from_thread('Opening X · 90%')   # From the loop itself
+        assert current_task.get() is None
+
+    trio.run(main)
+    assert ['Opening X · 50%'] in seen and ['Opening X · 90%'] in seen
+    assert st.activities == []

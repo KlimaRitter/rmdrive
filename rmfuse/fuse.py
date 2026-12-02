@@ -32,7 +32,7 @@ from .cloud.utils import now
 from . import rendercache, updates
 from .config import FSMode, get_config, write_default_config
 from .fuselib import async_op, fuse, is_pyfuse3
-from .status import status
+from .status import current_task, status
 
 log = logging.getLogger(__name__)
 try:
@@ -498,7 +498,13 @@ class RmApiFS(fuse.Operations):
             return await item.raw()
         if self.mode == FSMode.annot or (self.mode == FSMode.orig and
                                          await item.type() == FileType.notes):
-            return await item.annotated(**get_config('render'))
+            kw = get_config('render')
+        task = current_task.get()
+        if task is not None:
+            name = item.name
+            kw['progress_cb'] = lambda pct: task.set_from_thread(
+                f'Opening {name} · {pct:.0f}%')
+        return await item.annotated(**kw)
         return await item.contents()
 
     def _cache_key(self, item):
@@ -1095,8 +1101,9 @@ async def back_up_now(quiet=False):
         return
     _backing_up = True
     try:
-        with status.busy('Backing up'):
-            result = await backup.backup()
+        with status.busy('Backing up') as task:
+            result = await backup.backup(progress=lambda done, total: task.set(
+                f'Backing up · {done} of {total} documents'))
     except Exception as error:
         status.notify('Backup failed', str(error), urgent=True)
         return
