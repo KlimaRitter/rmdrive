@@ -127,7 +127,7 @@ It:
 2. downloads rMdrive to `~/.local/share/rmdrive`,
 3. builds it in its own Python environment, with your system's Python (3.10
    or newer),
-4. puts the `rmdrive` command in `~/.local/bin`, and adds **reMarkable Cloud**
+4. puts the `rmdrive` command in `~/.local/bin`, and adds **rM Drive**
    to your app menu.
 
 Run it again to update. To remove rMdrive, with its app menu entry and
