@@ -54,6 +54,7 @@ def test_page_needs_the_key():
         assert 'Welcome to rMdrive' in page
         assert '/*RMDRIVE_DATA*/null' not in page and server.key in page
         assert "frame-ancestors 'none'" in resp.headers['content-security-policy']
+        assert "font-src 'self'" in resp.headers['content-security-policy']
         assert (await client.get('/?key=wrong')).status_code == 403
         assert (await client.get('/')).status_code == 403
         # Other host names are refused (DNS rebinding)
@@ -65,7 +66,8 @@ def test_page_needs_the_key():
 
 def test_assets():
     async def test(client, server, url):
-        for name in ('files.png', 'annotations.png', 'tray.png', 'rmdrive.svg'):
+        for name in ('files.png', 'annotations.png', 'tray.png', 'rmdrive.svg',
+                     'source-serif-4-latin-600-normal.woff2'):
             resp = await client.get(f'/assets/{name}')
             assert resp.status_code == 200, name
         assert (await client.get('/assets/index.html')).status_code == 404

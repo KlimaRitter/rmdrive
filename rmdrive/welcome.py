@@ -28,13 +28,13 @@ PAGE_DIR = Path(__file__).parent / 'welcome_page'
 IDLE_SECONDS = 30 * 60
 MAX_HEADER = 16 * 1024
 MAX_BODY = 64 * 1024
-TYPES = {'.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg'}
+TYPES = {'.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.woff2': 'font/woff2'}
 SECURITY_HEADERS = {
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
-    'Content-Security-Policy': ("default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
+    'Content-Security-Policy': ("default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; "
                                 "script-src 'unsafe-inline'; connect-src 'self'; "
                                 "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
 }

@@ -2,6 +2,11 @@
 
 *Formerly RMfuse.*
 
+<p align="center">
+  <a href="docs/teaser.mp4"><img src="docs/teaser.gif" alt="A PDF is dragged into the reMarkable folder and appears on the tablet; handwriting written on the tablet appears in the folder as a PDF" width="800"></a>
+  <br><sub>16 seconds · click for the video with sound</sub>
+</p>
+
 rMdrive shows your reMarkable Cloud as an ordinary folder on your computer,
 so moving files to and from your tablet is as easy as with a USB stick:
 
