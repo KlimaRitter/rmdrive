@@ -30,6 +30,8 @@ class Status:
         self.tasks = {}     # id -> description of work under way
         self._next_task = 0
         self.mode = None
+        self.last_sync = None   # time.time() of the last successful check
+        self.update = None      # (commit, number of changes) when one is available
         self.listeners = []
         self.notifiers = []
         self._last_errors = {}
@@ -40,6 +42,17 @@ class Status:
         if self.state in (STARTING, ERROR):
             self.state = OK
             self.message = 'Connected'
+            self._changed()
+
+    def synced(self):
+        """The file list was just checked against the cloud."""
+        self.last_sync = time.time()
+        self.connected()
+        self._changed()
+
+    def set_update(self, update):
+        if update != self.update:
+            self.update = update
             self._changed()
 
     def error(self, message, notify=True):

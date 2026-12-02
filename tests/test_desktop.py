@@ -73,6 +73,9 @@ class Host:
         return reply.body
 
 
+update = [None]
+
+
 def make_actions(log):
     from rmfuse.desktop import Actions
     mode = ['annot']
@@ -83,11 +86,15 @@ def make_actions(log):
     async def logout():
         log.append('logout')
 
+    async def install_update():
+        log.append('update')
+
     return Actions(open_folder=lambda: log.append('open'),
                    set_mode=lambda m: (mode.__setitem__(0, m), log.append(f'mode {m}')),
                    get_mode=lambda: mode[0], refresh=refresh,
                    quit=lambda: log.append('quit'),
-                   get_autostart=lambda: False, set_autostart=None, logout=logout)
+                   get_autostart=lambda: False, set_autostart=None, logout=logout,
+                   get_update=lambda: update[0], install_update=install_update)
 
 
 def find(layout, label):
@@ -142,7 +149,7 @@ def test_tray_and_notifications(session_bus, fresh_status):
             await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
                             (original[0], 'clicked', ('s', ''), 0))
             await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
-                            (find(layout, 'Refresh from cloud')[0], 'clicked', ('s', ''), 0))
+                            (find(layout, 'Sync now')[0], 'clicked', ('s', ''), 0))
             await host.call('/StatusNotifierItem', 'org.kde.StatusNotifierItem',
                             'Activate', 'ii', (0, 0))
             _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu', 'GetLayout',
@@ -153,6 +160,33 @@ def test_tray_and_notifications(session_bus, fresh_status):
                             (find(layout, 'Log out…')[0], 'clicked', ('s', ''), 0))
             await trio.sleep(0.05)
             assert log[-1] == 'logout'
+
+            # The redesigned menu: icons, settings in a submenu, no metadata mode
+            assert find(layout, 'Open reMarkable folder')[1]['icon-name'][1] == 'folder-open-symbolic'
+            settings = find(layout, 'Settings')
+            labels = [child[1][1].get('label', ('s', ''))[1] for child in settings[2]]
+            assert labels[:4] == ['Show documents as', 'PDF with handwriting', 'Original files',
+                                  'reMarkable files (.zip)']
+            assert 'Start at login' in labels and 'Log out…' in labels
+            assert find(layout, 'Metadata') is None
+            assert find(layout, 'Install update') is None
+            assert find(layout, 'Quit and unmount')[1]['icon-name'][1] == 'media-eject-symbolic'
+            assert find(layout, 'Log out…')[1]['icon-name'][1] == 'system-log-out-symbolic'
+            assert find(layout, 'Start at login')[1]['icon-name'][1] == 'system-shutdown-symbolic'
+
+            # An update shows up as an entry, which installs it
+            update[0] = ('b' * 40, 3)
+            fresh_status.synced()
+            await trio.sleep(0.05)
+            _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu', 'GetLayout',
+                                        'iias', (0, -1, []))
+            assert find(layout, 'Connected · synced just now')
+            entry = find(layout, 'Install update (3 improvements)')
+            await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
+                            (entry[0], 'clicked', ('s', ''), 0))
+            await trio.sleep(0.05)
+            assert log[-1] == 'update'
+            update[0] = None
 
             # Errors are shown and notified
             fresh_status.error('Cannot reach the reMarkable Cloud')

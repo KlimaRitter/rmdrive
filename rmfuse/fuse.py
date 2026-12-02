@@ -29,7 +29,7 @@ from .cloud.const import AUTH_HOST, ROOT_ID, SYNC_HOST, FileType
 from .cloud.exceptions import ApiError, AuthError, RenderError, VirtualItemError
 from .cloud.utils import now
 
-from . import rendercache
+from . import rendercache, updates
 from .config import FSMode, get_config, write_default_config
 from .fuselib import async_op, fuse, is_pyfuse3
 from .status import status
@@ -205,10 +205,11 @@ class RmApiFS(fuse.Operations):
         status.set_mode(value)
 
     async def refresh(self):
-        with status.busy('Refreshing from the cloud'):
+        with status.busy('Syncing with the cloud'):
             await invalidate_cache()
             try:
                 await self.get_by_id(ROOT_ID)
+                status.synced()
             except fuse.FUSEError:
                 pass
 
@@ -578,6 +579,7 @@ class RmApiFS(fuse.Operations):
             try:
                 await invalidate_cache()
                 await self.get_by_id(ROOT_ID)
+                status.synced()
             except fuse.FUSEError:
                 pass  # Already reported through the status
 
@@ -1030,6 +1032,46 @@ def launch(options):
     return None
 
 
+async def check_for_updates():
+    """Look for a newer version on GitHub now and then, and offer it."""
+    info = updates.install_info()
+    if info is None:
+        return  # Not installed with the installer
+    await trio.sleep(updates.FIRST_CHECK_SECONDS)
+    announced = None
+    while True:
+        try:
+            found = await updates.latest(info)
+        except Exception as error:
+            log.debug(f'Update check failed: {error}')
+            found = status.update
+        status.set_update(found)
+        if found and found[0] != announced:
+            announced = found[0]
+            status.notify('An update for RMfuse is available',
+                          'Install it from the RMfuse menu in the top bar.')
+        await trio.sleep(updates.CHECK_EVERY_SECONDS)
+
+
+async def install_update():
+    status.notify('Updating RMfuse…', 'This takes a moment.')
+    try:
+        process = await trio.to_thread.run_sync(updates.start_update)
+    except Exception as error:
+        status.notify('RMfuse could not be updated', str(error), urgent=True)
+        return
+    if process is None:
+        return  # The service restarts itself with the new version
+    output, _ = await trio.to_thread.run_sync(process.communicate)
+    if process.returncode == 0:
+        status.set_update(None)
+        status.notify('RMfuse was updated', 'Quit and start it again to use the new version.',
+                      sound='complete')
+    else:
+        last = (output or b'').decode('utf-8', 'replace').strip().splitlines()[-1:] or ['']
+        status.notify('RMfuse could not be updated', last[0], urgent=True)
+
+
 async def run_pyfuse3(fs, options):
     from . import service
     desktop = None
@@ -1071,7 +1113,9 @@ async def run_pyfuse3(fs, options):
                               set_mode=set_mode,
                               get_mode=lambda: str(fs.mode), refresh=fs.refresh,
                               quit=fuse.terminate, get_autostart=service.is_enabled,
-                              set_autostart=change_autostart, logout=do_logout)
+                              set_autostart=change_autostart, logout=do_logout,
+                              get_update=lambda: status.update,
+                              install_update=install_update)
             desktop = Desktop(actions, tray=options.tray,
                               notifications=options.notifications)
 
@@ -1086,6 +1130,10 @@ async def run_pyfuse3(fs, options):
         refresh = get_config('mount')['refresh_seconds']
         if refresh > 0:
             nursery.start_soon(fs.background_refresh, max(refresh, 30))
+        if get_config('updates')['check']:
+            nursery.start_soon(check_for_updates)
+        if updates.updated_since_last_run():
+            status.notify('RMfuse was updated', 'You are using the newest version.')
         await fuse.main()
         nursery.cancel_scope.cancel()
 

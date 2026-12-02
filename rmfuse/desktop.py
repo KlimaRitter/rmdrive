@@ -14,6 +14,7 @@ nothing to compile and no GUI toolkit to install.
 
 import logging
 import os
+import time
 from pathlib import Path
 
 import trio
@@ -42,8 +43,14 @@ NOTIFICATIONS = DBusAddress('/org/freedesktop/Notifications',
 # Symbolic icons: drawn in one colour, which the panel replaces with its own
 ICONS = {STARTING: 'rmfuse-starting-symbolic', OK: 'rmfuse-ok-symbolic',
          BUSY: 'rmfuse-busy-symbolic', ERROR: 'rmfuse-error-symbolic'}
-MODES = [('annot', 'With annotations'), ('orig', 'Original files'),
-         ('raw', 'Raw (zip)'), ('meta', 'Metadata')]
+# The ways of showing documents offered in the menu (the metadata mode is
+# only reachable through the .mode file, for debugging)
+MODES = [('annot', 'PDF with handwriting'), ('orig', 'Original files'),
+         ('raw', 'reMarkable files (.zip)')]
+
+# Menu icons, from the desktop's icon theme
+STATUS_ICONS = {OK: 'emblem-ok-symbolic', BUSY: 'emblem-synchronizing-symbolic',
+                ERROR: 'dialog-warning-symbolic', STARTING: 'emblem-synchronizing-symbolic'}
 
 ITEM_XML = f'''<node>
  <interface name="{ITEM_IFACE}">
@@ -96,7 +103,8 @@ class Actions:
     """What the tray menu can do; supplied by the filesystem."""
 
     def __init__(self, open_folder, set_mode, get_mode, refresh, quit,
-                 get_autostart=None, set_autostart=None, logout=None):
+                 get_autostart=None, set_autostart=None, logout=None,
+                 get_update=None, install_update=None):
         self.open_folder = open_folder
         self.set_mode = set_mode
         self.get_mode = get_mode
@@ -105,6 +113,8 @@ class Actions:
         self.get_autostart = get_autostart
         self.set_autostart = set_autostart
         self.logout = logout
+        self.get_update = get_update          # None, or (commit, number of changes)
+        self.install_update = install_update
 
 
 class Desktop:
@@ -248,26 +258,62 @@ class Desktop:
 
     # Menu ---------------------------------------------------------------------
 
+    def _status_line(self):
+        state, text = status.summary
+        if state == OK:
+            synced = status.last_sync
+            if synced is not None:
+                minutes = int((time.time() - synced) // 60)
+                ago = ('just now' if minutes < 1 else '1 min ago' if minutes == 1
+                       else f'{minutes} min ago' if minutes < 60
+                       else f'{minutes // 60} h ago')
+                text = f'Connected · synced {ago}'
+        return state, text
+
     def _menu_items(self):
         """Return {id: (props, [child ids])}."""
-        state, text = status.summary
+        state, text = self._status_line()
         mode = self.actions.get_mode()
+        update = self.actions.get_update() if self.actions.get_update else None
+
+        def entry(label, icon=None, **extra):
+            props = {'label': ('s', label)}
+            if icon:
+                props['icon-name'] = ('s', icon)
+            props.update(extra)
+            return props
+
+        separator = {'type': ('s', 'separator')}
+        top = [1, 2, 3, 5]
+        if update and self.actions.install_update:
+            top.append(20)
+        top += [6, 30, 8, 9]
+        settings = [31] + [40 + i for i in range(len(MODES))] + [32, 7]
+        if self.actions.logout:
+            settings.append(10)
+
+        changes = ''
+        if update and update[1]:
+            changes = f' ({update[1]} improvement{"s" if update[1] != 1 else ""})'
         items = {
-            0: ({'children-display': ('s', 'submenu')},
-                [1, 2, 3, 4, 5, 6, 7, 8] + ([10] if self.actions.logout else []) + [9]),
-            1: ({'label': ('s', text), 'enabled': ('b', False)}, []),
-            2: ({'type': ('s', 'separator')}, []),
-            3: ({'label': ('s', 'Open reMarkable folder')}, []),
-            4: ({'label': ('s', 'Show files'), 'children-display': ('s', 'submenu')},
-                [40 + i for i in range(len(MODES))]),
-            5: ({'label': ('s', 'Refresh from cloud')}, []),
-            6: ({'type': ('s', 'separator')}, []),
-            7: ({'label': ('s', 'Start at login'), 'toggle-type': ('s', 'checkmark'),
-                 'toggle-state': ('i', 1 if self._autostart() else 0),
-                 'enabled': ('b', self.actions.set_autostart is not None)}, []),
-            8: ({'type': ('s', 'separator')}, []),
-            9: ({'label': ('s', 'Unmount and quit')}, []),
-            10: ({'label': ('s', 'Log out…')}, []),
+            0: ({'children-display': ('s', 'submenu')}, top),
+            1: (entry(text, STATUS_ICONS.get(state), enabled=('b', False)), []),
+            2: (separator, []),
+            3: (entry('Open reMarkable folder', 'folder-open-symbolic'), []),
+            5: (entry('Sync now', 'view-refresh-symbolic'), []),
+            20: (entry(f'Install update{changes}', 'software-update-available-symbolic'), []),
+            6: (separator, []),
+            30: (entry('Settings', 'emblem-system-symbolic',
+                       **{'children-display': ('s', 'submenu')}), settings),
+            31: (entry('Show documents as', enabled=('b', False)), []),
+            32: (separator, []),
+            7: (entry('Start at login', 'system-shutdown-symbolic', **{
+                'toggle-type': ('s', 'checkmark'),
+                'toggle-state': ('i', 1 if self._autostart() else 0),
+                'enabled': ('b', self.actions.set_autostart is not None)}), []),
+            10: (entry('Log out…', 'system-log-out-symbolic'), []),
+            8: (separator, []),
+            9: (entry('Quit and unmount', 'media-eject-symbolic'), []),
         }
         for i, (name, label) in enumerate(MODES):
             items[40 + i] = ({'label': ('s', label), 'toggle-type': ('s', 'radio'),
@@ -311,6 +357,9 @@ class Desktop:
         elif item_id == 10 and actions.logout:
             # This asks for confirmation; don't hold up the menu meanwhile
             self._nursery.start_soon(actions.logout)
+            return
+        elif item_id == 20 and actions.install_update:
+            self._nursery.start_soon(actions.install_update)
             return
         self._on_status()
 
