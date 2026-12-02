@@ -406,6 +406,10 @@ poetry run pytest
   current handwriting format. rM Drive's pen styles are adapted from
   [rmc](https://github.com/ricklupton/rmc), which took them from
   [maxio](https://github.com/lschwetlick/maxio).
+- Typed text is set in [EB Garamond](https://github.com/octaviopardo/EBGaramond12)
+  (headings) and [Noto Sans](https://notofonts.github.io/) (other text), and the
+  welcome page in [Source Serif 4](https://github.com/adobe-fonts/source-serif),
+  all under the SIL Open Font License; their licences are next to the fonts.
 - [jeepney](https://gitlab.com/takluyver/jeepney) provides the D-Bus connection
   for the tray icon and notifications.
 - Other open-source projects that work with the reMarkable Cloud, such as

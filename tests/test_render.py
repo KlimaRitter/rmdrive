@@ -310,3 +310,34 @@ def test_lined_heading_is_not_plain_lines(tmp_path, monkeypatch):
     assert row_has_line(187, 700) and not row_has_line(187, 100)  # Short heading line
     assert row_has_line(287, 100) and row_has_line(287, 700)      # Full ruled lines
     assert not row_has_line(177, 700)  # Not the plain "Lines medium" layout
+
+
+def test_drawing_anchored_to_the_end_of_the_text():
+    """The tablet places drawings anchored to the end of the typed text where
+    the last paragraph starts (measured against the reMarkable app)."""
+    from rmscene.tagged_block_common import CrdtId
+    end = CrdtId(0, render.TEXT_END_ANCHOR)
+    data = page([line([(0, 0), (10, 10)])], text='Title\nBody\n', anchor=(end, -400.0))
+    content = render.read_page(data)
+    # Paragraphs "Title", "Body" and "" start at 146, 216 and 286
+    first = content.strokes[0].points[0]
+    assert (first.x, first.y) == (-400.0, 286.0)
+    # Without text, such drawings start where text would
+    content = render.read_page(page([line([(0, 0), (10, 10)])], anchor=(end, -400.0)))
+    assert content.strokes[0].points[0].y == 234 + render.TEXT_TOP_Y
+
+
+def test_typed_text_fonts():
+    from rmscene import scene_items as si
+    heading = render.read_page(page(text='Title', style=si.ParagraphStyle.HEADING)).text[0]
+    plain = render.read_page(page(text='Words')).text[0]
+    assert (heading.font, heading.size) == ('serif', 68)
+    assert (plain.font, plain.size) == ('sans', 30)
+    for kind in ('serif', 'sans', 'sans-bold'):
+        assert render.pdf_font(kind).startswith('rmdrive-')   # The shipped fonts load
+    # Typed text ends up in the PDF in those fonts
+    files = {f'{DOC}.content': json.dumps({'cPages': {'pages': [{'id': 'p'}]}}).encode(),
+             f'{DOC}/p.rm': page(text='Title', style=si.ParagraphStyle.HEADING)}
+    import fitz
+    fonts = {f[3] for f in fitz.open(stream=render.render(DOC, files).getvalue(), filetype='pdf')[0].get_fonts()}
+    assert any('EBGaramond' in f for f in fonts)
