@@ -277,8 +277,9 @@ Choose **Back up now** in the tray menu, or run
 rmfuse --backup
 ```
 
-RMfuse also backs up on its own once a day while it runs (it only tells you
-if something goes wrong). Every document is saved to `~/reMarkable-backup` as a `.zip` with all its
+RMfuse also backs up on its own: whenever its regular check of the cloud
+(every minute) finds changes, the changed documents are saved. It only tells
+you if something goes wrong. Every document is saved to `~/reMarkable-backup` as a `.zip` with all its
 pages and handwriting, in the same folders as on the tablet. The next backup
 only downloads documents that changed, so it is quick. Documents you delete
 on the tablet stay in the backup. Give a folder to save somewhere else
@@ -309,7 +310,7 @@ create it with the defaults. Among them:
 | `render` | `template_alpha` | `0.3` | How strongly page templates show (0 hides them) |
 | `cache` | `documents_mb` | `1024` | Space for prepared documents on disk (0 turns it off) |
 | `backup` | `folder` | `~/reMarkable-backup` | Where backups are saved |
-| `backup` | `every_hours` | `24` | How often to back up on its own (0 turns it off) |
+| `backup` | `auto` | `true` | Back up on its own when documents change |
 | `updates` | `check` | `true` | Look for new versions once a day |
 
 ## Known limitations

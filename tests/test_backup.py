@@ -3,6 +3,7 @@ import zipfile
 
 import pytest
 import trio
+import trio.testing
 
 from rmfuse import backup
 from rmfuse.cloud import api, cache, items
@@ -97,16 +98,43 @@ def test_renamed_folder_moves_without_downloading(cloud, tmp_path):
     assert not (dest / 'Maths' / 'Notes.zip').exists()
 
 
-def test_schedule():
-    day = 24 * 3600
-    assert backup.seconds_until_due(24, None, 1000) == 120          # Never backed up
-    assert backup.seconds_until_due(24, 1000, 1000 + 3600) == day - 3600
-    assert backup.seconds_until_due(24, 1000, 1000 + 2 * day) == 120  # Overdue
 
-
-def test_last_backup_is_read_from_the_folder(cloud, tmp_path):
-    dest = tmp_path / 'backup'
-    assert backup.last_backup(dest) is None
+def test_result_records_the_cloud_state(cloud, tmp_path):
     cloud.add_pdf('X')
-    run_backup(dest)
-    assert backup.last_backup(dest) is not None
+    result = run_backup(tmp_path / 'backup')
+    assert result.root_hash == cloud.root_hash
+
+
+def test_backs_up_only_after_changes(monkeypatch):
+    fuse = pytest.importorskip('rmfuse.fuse')
+    from rmfuse.backup import Result
+    state = {'root': 'a'}
+    runs = []
+
+    class Tree:
+        @property
+        def root_hash(self):
+            return state['root']
+
+    async def get_tree():
+        return Tree()
+
+    async def back_up_now(quiet=False):
+        runs.append(state['root'])
+        result = Result()
+        result.root_hash = state['root']
+        return result
+
+    monkeypatch.setattr(items, 'get_tree', get_tree)
+    monkeypatch.setattr(fuse, 'back_up_now', back_up_now)
+
+    async def main():
+        async with trio.open_nursery() as nursery:
+            nursery.start_soon(fuse.backup_on_changes, 1)
+            await trio.sleep(3.5)          # No changes: one backup only
+            state['root'] = 'b'
+            await trio.sleep(2)
+            nursery.cancel_scope.cancel()
+
+    trio.run(main, clock=trio.testing.MockClock(autojump_threshold=0))
+    assert runs == ['a', 'b']

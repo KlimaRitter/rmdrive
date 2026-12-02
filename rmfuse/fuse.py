@@ -1108,22 +1108,30 @@ async def back_up_now(quiet=False):
     elif not quiet:
         status.notify('Backup done', f'{result.summary}, in {backup.default_folder()}',
                       sound='complete')
+    return result
 
 
-async def periodic_backup(every_hours):
-    """Back up on a schedule.  The time of the last backup is read from the
-    backup folder, so restarts and manual backups count."""
-    import time
-    from . import backup
+async def backup_on_changes(seconds):
+    """Back up whenever the file list has changed: checked as often as the
+    file list is refreshed, so the backup follows the tablet closely.  Only
+    changed documents are downloaded."""
+    from .cloud.items import get_tree
+    backed_up = None   # The cloud's root hash at the last backup
+    retry_at = 0
+    await trio.sleep(seconds)
     while True:
-        wait = backup.seconds_until_due(every_hours, backup.last_backup(), time.time())
-        await trio.sleep(wait)
-        last = backup.last_backup()
-        if last is not None and time.time() - last < every_hours * 3600 - 60:
-            continue  # Backed up by hand meanwhile
-        await back_up_now(quiet=True)
-        if backup.last_backup() == last:
-            await trio.sleep(3600)  # It failed; try again in an hour
+        try:
+            tree = await get_tree()
+            current = tree.root_hash
+        except Exception:
+            current = None
+        if current is not None and current != backed_up and time.monotonic() >= retry_at:
+            result = await back_up_now(quiet=True)
+            if result is not None and not result.failed:
+                backed_up = result.root_hash
+            else:
+                retry_at = time.monotonic() + 3600  # Don't keep failing every minute
+        await trio.sleep(seconds)
 
 
 async def run_pyfuse3(fs, options):
@@ -1187,9 +1195,8 @@ async def run_pyfuse3(fs, options):
             nursery.start_soon(fs.background_refresh, max(refresh, 30))
         if get_config('updates')['check']:
             nursery.start_soon(check_for_updates)
-        every = get_config('backup')['every_hours']
-        if every > 0:
-            nursery.start_soon(periodic_backup, every)
+        if get_config('backup')['auto']:
+            nursery.start_soon(backup_on_changes, max(refresh, 30) if refresh > 0 else 3600)
         if updates.updated_since_last_run():
             status.notify('RMfuse was updated', 'You are using the newest version.')
         await fuse.main()

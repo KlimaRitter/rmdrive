@@ -55,8 +55,8 @@ DEFAULTS = {
     'backup': {
         # Where "Back up now" and rmfuse --backup save documents
         'folder': '~/reMarkable-backup',
-        # Back up on its own this often while RMfuse runs; 0 turns it off
-        'every_hours': 24,
+        # Back up on its own whenever the regular check finds changes
+        'auto': True,
     },
     'updates': {
         # Look for new versions once a day, and offer them in the tray menu

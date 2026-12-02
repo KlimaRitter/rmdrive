@@ -34,22 +34,6 @@ def default_folder():
     return Path(os.path.expanduser(folder))
 
 
-def last_backup(dest=None):
-    """time.time() of the last backup to `dest`, or None."""
-    dest = Path(dest) if dest else default_folder()
-    try:
-        return (dest / MANIFEST).stat().st_mtime
-    except OSError:
-        return None
-
-
-def seconds_until_due(every_hours, last, now, first_delay=120):
-    """How long to wait before the next automatic backup."""
-    if last is None:
-        return first_delay
-    return max(first_delay, last + every_hours * 3600 - now)
-
-
 def safe_name(name):
     name = (name or 'Untitled').replace('/', '∕').replace('\0', '')
     if name in ('.', '..'):
@@ -103,6 +87,7 @@ class Result:
         self.moved = 0       # renamed or moved in the cloud
         self.unchanged = 0
         self.failed = []     # (path, error)
+        self.root_hash = None  # the cloud's state that was backed up
 
     @property
     def summary(self):
@@ -124,6 +109,7 @@ async def backup(dest=None, progress=None):
     todo = plan(tree.root)
     manifest = read_manifest(dest)
     result = Result()
+    result.root_hash = tree.root_hash
     total = len(todo)
     done = 0
     limit = trio.Semaphore(DOWNLOADS_AT_ONCE)
