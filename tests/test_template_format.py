@@ -7,7 +7,7 @@ import json
 import pytest
 from reportlab.pdfgen import canvas
 
-from rmfuse import template_format as tf
+from rmdrive import template_format as tf
 
 
 @pytest.mark.parametrize('formula, expected', [
@@ -133,10 +133,10 @@ def test_endless_repeats_are_stopped():
 
 def test_template_files_are_found_and_drawn(tmp_path, monkeypatch):
     """A .template file in the templates folder is used for pages that name it."""
-    from rmfuse import render
+    from rmdrive import render
     pymupdf = pytest.importorskip('pymupdf')
     monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path))
-    folder = tmp_path / 'rmfuse' / 'templates'
+    folder = tmp_path / 'rmdrive' / 'templates'
     folder.mkdir(parents=True)
     (folder / 'My stripes.template').write_text(json.dumps({'items': [{
         'type': 'group', 'boundingBox': {'x': 0, 'y': 0, 'width': 'templateWidth', 'height': 20},

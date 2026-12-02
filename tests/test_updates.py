@@ -5,9 +5,9 @@ import httpx
 import pytest
 import trio
 
-from rmfuse import updates
+from rmdrive import updates
 
-INFO = {'repo': 'https://github.com/KlimaRitter/rmfuse.git', 'branch': 'master',
+INFO = {'repo': 'https://github.com/KlimaRitter/rmdrive.git', 'branch': 'master',
         'commit': 'a' * 40, 'dir': '/x'}
 
 
@@ -22,8 +22,8 @@ def fake_github(newest, ahead=3, status='ahead'):
 
 
 def test_repo_names():
-    assert updates.github_repo('https://github.com/KlimaRitter/rmfuse.git') == ('KlimaRitter', 'rmfuse')
-    assert updates.github_repo('git@github.com:KlimaRitter/rmfuse') == ('KlimaRitter', 'rmfuse')
+    assert updates.github_repo('https://github.com/KlimaRitter/rmdrive.git') == ('KlimaRitter', 'rmdrive')
+    assert updates.github_repo('git@github.com:KlimaRitter/rmdrive') == ('KlimaRitter', 'rmdrive')
     assert updates.github_repo('file:///src') is None
 
 
@@ -43,10 +43,10 @@ def test_install_info_and_version_change(tmp_path, monkeypatch):
     monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path / 'cache'))
     import importlib, xdg
     assert updates.install_info() is None
-    (tmp_path / 'rmfuse-install.json').write_text(json.dumps(INFO))
+    (tmp_path / 'rmdrive-install.json').write_text(json.dumps(INFO))
     assert updates.install_info()['commit'] == 'a' * 40
     monkeypatch.setattr(updates, 'last_seen_file', lambda: tmp_path / 'last-version')
     assert updates.updated_since_last_run() is False   # First run
     assert updates.updated_since_last_run() is False   # Same version
-    (tmp_path / 'rmfuse-install.json').write_text(json.dumps(dict(INFO, commit='c' * 40)))
+    (tmp_path / 'rmdrive-install.json').write_text(json.dumps(dict(INFO, commit='c' * 40)))
     assert updates.updated_since_last_run() is True

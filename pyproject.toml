@@ -1,7 +1,7 @@
 [project]
-name = "rmfuse"
-version = "0.4.0"
-description = "A FUSE filesystem for the reMarkable Cloud"
+name = "rmdrive"
+version = "0.5.0"
+description = "Your reMarkable Cloud as a folder on Linux: handwriting, backups and a tray icon (formerly RMfuse)"
 authors = [{ name = "Robert Schroll", email = "rschroll@gmail.com" }]
 license = "MIT"
 readme = "README.md"
@@ -30,14 +30,16 @@ pyfuse3 = ["pyfuse3 (>=3.2.0)"]
 llfuse = ["llfuse (>=1.4.1)"]
 
 [project.urls]
-repository = "https://github.com/KlimaRitter/rmfuse"
+repository = "https://github.com/KlimaRitter/rmdrive"
 original = "https://github.com/rschroll/rmfuse"
 
 [project.scripts]
-rmfuse = "rmfuse.fuse:main"
+rmdrive = "rmdrive.fuse:main"
+# The old name, kept working for now
+rmfuse = "rmdrive.fuse:main"
 
 [tool.poetry]
-packages = [{ include = "rmfuse" }]
+packages = [{ include = "rmdrive" }]
 
 [tool.poetry.group.dev.dependencies]
 pytest = ">=7"

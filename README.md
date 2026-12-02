@@ -1,12 +1,15 @@
-# RMfuse
+# rMdrive
 
-RMfuse shows your reMarkable Cloud as an ordinary folder on your computer.
+*Formerly RMfuse.*
+
+rMdrive shows your reMarkable Cloud as an ordinary folder on your computer.
 Your documents appear as PDF files with your handwriting drawn in, or in
 their original form, and you can browse, open, copy, rename, move and delete
 them with any file manager or command-line tool. Files you copy into the
 folder are uploaded to your reMarkable.
 
-It is a [FUSE](https://github.com/libfuse/libfuse) filesystem for Linux.
+It is a [FUSE](https://github.com/libfuse/libfuse) filesystem for Linux, with a tray icon,
+automatic backups and a setup page.
 
 <p align="center">
   <img src="docs/screenshots/terminal.png" alt="A terminal listing the folders and documents of a mounted reMarkable Cloud, and switching between showing annotated PDFs and original files" width="640">
@@ -35,23 +38,29 @@ In 2023 reMarkable replaced the cloud interface that rmcl used, and the
 original RMfuse stopped working. The original project has not been updated
 for the new interface.
 
-This repository, [KlimaRitter/rmfuse](https://github.com/KlimaRitter/rmfuse), is
+This repository, [KlimaRitter/rmdrive](https://github.com/KlimaRitter/rmdrive), is
 a fork by way of [rickythewoof/rmfuse](https://github.com/rickythewoof/rmfuse),
 which updated the device registration address. This fork brings RMfuse back
 to life on today's reMarkable Cloud and adds a number of new features. The
 original design, the filesystem layer and the ideas behind it are Robert
 Schroll's work.
 
+As it grew beyond a filesystem, with a tray icon, backups and a setup page,
+the fork was renamed **rMdrive**, to tell it apart from the original RMfuse,
+whose packages on PyPI and in the AUR no longer work. The `rmfuse` command
+still works as another name for `rmdrive`, and installing rMdrive replaces
+an RMfuse installation, keeping its login and settings.
+
 ## What's new in this fork
 
-- **Works with the current reMarkable Cloud.** RMfuse includes its own client
+- **Works with the current reMarkable Cloud.** rMdrive includes its own client
   for the sync protocol the reMarkable apps have used since 2023, replacing
   rmcl.
 - **Handwriting from current tablet software.** Annotations made with
-  reMarkable software 3.0 and later use a new file format, which RMfuse draws
+  reMarkable software 3.0 and later use a new file format, which rMdrive draws
   with its own renderer, built on [rmscene](https://github.com/ricklupton/rmscene).
   The same renderer draws the older format too, so rmrl is no longer needed
-  and RMfuse runs on any current Python.
+  and rMdrive runs on any current Python.
 - **Desktop integration:** a tray icon, notifications, start at login and an
   app menu entry.
 - **Better behaviour in file managers:** moving to the trash, creating folders,
@@ -80,10 +89,10 @@ copied, moved, renamed and deleted like any other file:
 
 | Your handwriting, drawn into the PDF | The tray menu |
 |---|---|
-| <img src="docs/screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note, a highlighter mark and a highlighted text selection" width="420"> | <img src="docs/screenshots/tray-menu.png" alt="The RMfuse tray menu in GNOME: a status line with a green check, Open reMarkable folder, Sync now, Install update with a blue icon, Settings, and Quit and unmount" width="300"> |
+| <img src="docs/screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note, a highlighter mark and a highlighted text selection" width="420"> | <img src="docs/screenshots/tray-menu.png" alt="The rMdrive tray menu in GNOME: a status line with a green check, Open reMarkable folder, Sync now, Install update with a blue icon, Settings, and Quit and unmount" width="300"> |
 
 The screenshots use made-up sample documents. The annotated page, the
-terminal and the page previews show real output from RMfuse. The Files windows
+terminal and the page previews show real output from rMdrive. The Files windows
 and the tray menu are illustrations of how GNOME shows them; other desktops
 show them in their own style.
 
@@ -96,7 +105,7 @@ one.
 ### With the installer (recommended)
 
 ```
-curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmfuse/master/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash
 ```
 
 You are welcome to [read the script](install.sh) first. It works on Arch,
@@ -115,17 +124,17 @@ It:
 
 1. installs FUSE 3, a C compiler, git and Python with your package manager
    (asking for your password),
-2. downloads RMfuse to `~/.local/share/rmfuse`,
+2. downloads rMdrive to `~/.local/share/rmdrive`,
 3. builds it in its own Python environment, with your system's Python (3.10
    or newer),
-4. puts the `rmfuse` command in `~/.local/bin`, and adds **reMarkable Cloud**
+4. puts the `rmdrive` command in `~/.local/bin`, and adds **reMarkable Cloud**
    to your app menu.
 
-Run it again to update. To remove RMfuse, with its app menu entry and
+Run it again to update. To remove rMdrive, with its app menu entry and
 autostart:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmfuse/master/install.sh | bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash -s -- --uninstall
 ```
 
 ### By hand
@@ -134,8 +143,8 @@ Install FUSE 3 with its headers and a C compiler (for example `fuse3`,
 `libfuse3-dev` and `build-essential` on Debian), then:
 
 ```
-git clone https://github.com/KlimaRitter/rmfuse.git
-cd rmfuse
+git clone https://github.com/KlimaRitter/rmdrive.git
+cd rmdrive
 python3 -m venv .venv
 .venv/bin/pip install '.[pyfuse3]'
 ```
@@ -151,56 +160,56 @@ original RMfuse but have not been tested with this version.
 ## Usage
 
 ```
-rmfuse ~/remarkable
+rmdrive ~/reMarkable
 ```
 
-The folder is created if needed. The first time, RMfuse asks for a one-time
+The folder is created if needed. The first time, rMdrive asks for a one-time
 code from <https://my.remarkable.com/device/desktop/connect>. Log in there with
 the account your tablet uses and type the code in. Without a terminal, for
-example when started from the app menu, RMfuse opens that page in your
-browser and asks for the code in a small window. RMfuse keeps its login in
-`~/.config/rmfuse/auth.json`.
+example when started from the app menu, rMdrive opens that page in your
+browser and asks for the code in a small window. rMdrive keeps its login in
+`~/.config/rmdrive/auth.json`.
 
-Your files now appear in `~/remarkable`. Use `-v` or `-vv` to see what RMfuse
+Your files now appear in `~/reMarkable`. Use `-v` or `-vv` to see what rMdrive
 is doing. To stop it, use the tray menu, or:
 
 ```
-fusermount3 -u ~/remarkable
+fusermount3 -u ~/reMarkable
 ```
 
 ### Welcome and setup
 
-The first time RMfuse starts, it opens a welcome page in your browser. It
-explains what RMfuse does and lets you choose the main settings: how
+The first time rMdrive starts, it opens a welcome page in your browser. It
+explains what rMdrive does and lets you choose the main settings: how
 documents appear, backups, starting at login and how often to check for
-changes. Changes apply at once. Open it again with **Welcome & setup…** in
+changes. Changes apply at once. Open it again with **Welcome & setup** in
 the tray menu.
 
-The page is served by RMfuse itself and only this computer can reach it. Its
+The page is served by rMdrive itself and only this computer can reach it. Its
 address holds a random key, and it stops after half an hour without use.
 
 ### Start at login
 
 ```
-rmfuse --autostart on
-systemctl --user start rmfuse
+rmdrive --autostart on
+systemctl --user start rmdrive
 ```
 
-This sets up a systemd user service that mounts `~/remarkable` when you log
-in and restarts RMfuse if it crashes. `rmfuse --autostart off` undoes it, and
-`journalctl --user -u rmfuse` shows its log. The **Start at login** switch in
+This sets up a systemd user service that mounts `~/reMarkable` when you log
+in and restarts rMdrive if it crashes. `rmdrive --autostart off` undoes it, and
+`journalctl --user -u rmdrive` shows its log. The **Start at login** switch in
 the tray menu does the same.
 
 ### Logging out
 
 ```
-rmfuse --logout
+rmdrive --logout
 ```
 
 This unmounts the folder, turns off start at login, and deletes the saved
 login and the cached file list (which contains your document names) from this
 computer. **Log out…** in the tray menu does the same, after asking for
-confirmation. Using RMfuse again then needs a new one-time code.
+confirmation. Using rMdrive again then needs a new one-time code.
 
 The reMarkable Cloud gives apps no way to log themselves out, so the computer
 stays listed among your devices on [my.remarkable.com](https://my.remarkable.com)
@@ -208,23 +217,23 @@ until you remove it there.
 
 ### Tray icon and notifications
 
-In a desktop session, RMfuse shows an icon in the system tray. It shows
-whether RMfuse is connected, busy or having trouble. Its menu:
+In a desktop session, rMdrive shows an icon in the system tray. It shows
+whether rMdrive is connected, busy or having trouble. Its menu:
 
 - **Open reMarkable folder** and **Sync now**
 - **Install update**, when a new version is available
 - **Settings**: how to show documents, **Start at login** and **Log out…**
 - **Quit and unmount**
 
-RMfuse also shows notifications when uploads finish or fail, when a large
+rMdrive also shows notifications when uploads finish or fail, when a large
 document is taking a while to open, or when the cloud can't be reached.
 
 ### Updates
 
-When RMfuse was installed with the installer, it checks GitHub once a day for
+When rMdrive was installed with the installer, it checks GitHub once a day for
 a newer version. If there is one, you get a notification, and **Install
 update** appears in the tray menu. Installing needs no password: it only
-updates RMfuse itself, then restarts it. To update from a terminal instead,
+updates rMdrive itself, then restarts it. To update from a terminal instead,
 run the installer again. To turn the check off, set `check = false` in the
 `[updates]` section of the config file.
 
@@ -235,7 +244,7 @@ needs the "AppIndicator and KStatusNotifierItem Support" extension (on Arch:
 
 ### Modes
 
-RMfuse can show your documents in four ways. Choose one with `-m`, the tray
+rMdrive can show your documents in four ways. Choose one with `-m`, the tray
 menu, or by writing to the `.mode` file at the top of the folder.
 
 | Mode | Shows |
@@ -246,12 +255,12 @@ menu, or by writing to the `.mode` file at the top of the folder.
 | `meta` | Information about each document, as JSON (for debugging) |
 
 ```
-~/remarkable $ cat .mode
+~/reMarkable $ cat .mode
 annot
-~/remarkable $ echo orig > .mode
+~/reMarkable $ echo orig > .mode
 ```
 
-RMfuse checks the cloud for changes every minute. Writing `refresh` to
+rMdrive checks the cloud for changes every minute. Writing `refresh` to
 `.mode`, or choosing **Sync now** in the tray menu, does it right
 away.
 
@@ -284,7 +293,7 @@ accounts.
 
 ### Backups
 
-While RMfuse runs, it keeps a backup of every document in
+While rMdrive runs, it keeps a backup of every document in
 `~/reMarkable-backup`: whenever its regular check of the cloud (every minute)
 finds changes, the changed documents are saved. It only tells you if
 something goes wrong. The **Backups** submenu in the tray shows when the
@@ -298,16 +307,16 @@ backup.
 To back up once without mounting, for example to a USB stick, run
 
 ```bash
-rmfuse --backup /media/usb/remarkable
+rmdrive --backup /media/usb/remarkable
 ```
 
-To restore a document, copy its `.zip` into the RMfuse folder (see above);
+To restore a document, copy its `.zip` into the rMdrive folder (see above);
 reMarkable's own apps can also import it.
 
 ### Faster reopening
 
-Documents RMfuse has prepared (PDFs with handwriting drawn in, downloads and
-raw zips) are kept in `~/.cache/rmfuse/rendered`. Opening one again is
+Documents rMdrive has prepared (PDFs with handwriting drawn in, downloads and
+raw zips) are kept in `~/.cache/rmdrive/rendered`. Opening one again is
 instant, until it changes on the tablet. Each copy is tied to the document's
 exact version and to your rendering settings, so an outdated copy is never
 shown. The folder is limited to 1 GB by default, and the copies unused for
@@ -315,12 +324,12 @@ longest are removed first. Logging out deletes it.
 
 ### Settings
 
-Settings live in `~/.config/rmfuse/config.ini`. Run `rmfuse --write-config` to
+Settings live in `~/.config/rmdrive/config.ini`. Run `rmdrive --write-config` to
 create it with the defaults. Among them:
 
 | Section | Setting | Default | Meaning |
 |---|---|---|---|
-| `mount` | `mountpoint` | `~/remarkable` | Where the folder appears |
+| `mount` | `mountpoint` | `~/reMarkable` | Where the folder appears |
 | `mount` | `mode` | `annot` | Which mode to start in |
 | `mount` | `refresh_seconds` | `60` | How often to check the cloud for changes (at least 30; 0 turns it off) |
 | `render` | `template_alpha` | `0.3` | How strongly page templates show (0 hides them) |
@@ -331,14 +340,14 @@ create it with the defaults. Among them:
 
 ## Known limitations
 
-- **Page templates:** RMfuse draws lined, grid, dotted, margin and
+- **Page templates:** rMdrive draws lined, grid, dotted, margin and
   checklist pages with the same spacing as the tablet. reMarkable's template
   files live on the tablet, not in the cloud, and can't be included with
-  RMfuse. To have every template drawn exactly as on the tablet, including
+  rMdrive. To have every template drawn exactly as on the tablet, including
   planners, storyboards and music sheets, copy the folder
   `/usr/share/remarkable/templates` from the tablet (over SSH: Settings → Help
   → Copyrights and licenses shows the address and password) to
-  `~/.local/share/rmfuse/templates`. Both the current `.template` files and
+  `~/.local/share/rmdrive/templates`. Both the current `.template` files and
   older `.svg`/`.png` ones work. The `template_alpha` setting controls how
   strongly templates show, and 0 hides them.
 - **File sizes are estimates** in `annot` mode until a document has been
@@ -351,15 +360,15 @@ create it with the defaults. Among them:
 
 ## Troubleshooting
 
-- `journalctl --user -u rmfuse` shows the log of the autostart service. For
-  RMfuse started by hand, use `rmfuse -v ~/remarkable` and watch the terminal.
-- `python -m rmfuse.diagnose DOCUMENT.zip`, run with RMfuse's own Python
-  (`~/.local/share/rmfuse/venv/bin/python` after using the installer), prints
+- `journalctl --user -u rmdrive` shows the log of the autostart service. For
+  rMdrive started by hand, use `rmdrive -v ~/reMarkable` and watch the terminal.
+- `python -m rmdrive.diagnose DOCUMENT.zip`, run with rMdrive's own Python
+  (`~/.local/share/rmdrive/venv/bin/python` after using the installer), prints
   page sizes, layout settings and where the handwriting is on each page. It
   helps when annotations appear in the wrong place, and doesn't print the
   document's text. Get the `.zip` from `raw` mode.
-- `python -m rmfuse.cloud.checkhash` checks, without changing anything, that
-  RMfuse addresses files the same way your cloud does.
+- `python -m rmdrive.cloud.checkhash` checks, without changing anything, that
+  rMdrive addresses files the same way your cloud does.
 
 ## Development
 
@@ -378,10 +387,10 @@ poetry run pytest
 - **Robert Schroll**, author of the original RMfuse, rmcl and rmrl, and their
   contributors.
 - [rmrl](https://github.com/rschroll/rmrl) drew annotations in earlier versions;
-  RMfuse still places old-format handwriting on PDF pages the way it worked
+  rMdrive still places old-format handwriting on PDF pages the way it worked
   out.
 - [rmscene](https://github.com/ricklupton/rmscene) by Rick Lupton reads the
-  current handwriting format. RMfuse's pen styles are adapted from
+  current handwriting format. rMdrive's pen styles are adapted from
   [rmc](https://github.com/ricklupton/rmc), which took them from
   [maxio](https://github.com/lschwetlick/maxio).
 - [jeepney](https://gitlab.com/takluyver/jeepney) provides the D-Bus connection
@@ -391,7 +400,7 @@ poetry run pytest
 
 ## Trademarks
 
-reMarkable® is a registered trademark of reMarkable AS. RMfuse is not
+reMarkable® is a registered trademark of reMarkable AS. rMdrive is not
 affiliated with, or endorsed by, reMarkable AS. The use of "reMarkable" in
 this work refers to the company's e-paper tablet product(s).
 
@@ -399,17 +408,17 @@ this work refers to the company's e-paper tablet product(s).
 
 Copyright 2020–2021 Robert Schroll, and contributors to this fork.
 
-RMfuse is released under the MIT license. See [LICENSE.txt](LICENSE.txt) for
+rMdrive is released under the MIT license. See [LICENSE.txt](LICENSE.txt) for
 details.
 
 ## Disclaimer of warranty
 
-RMfuse is provided without any warranty. Users accept the risk of damages,
+rMdrive is provided without any warranty. Users accept the risk of damages,
 including the loss of data on their local system, on their reMarkable
 device, and in the reMarkable Cloud.
 
 Parts of this fork were written with the help of AI, as described
-[above](#rmfuse). It has been tested, but not as long or as widely as
+[above](#rmdrive). It has been tested, but not as long or as widely as
 software written and reviewed entirely by people. Keep backups of anything
 important.
 
