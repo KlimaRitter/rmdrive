@@ -211,7 +211,13 @@ def test_tray_and_notifications(session_bus, fresh_status):
             assert log[-1] == 'update'
             update[0] = None
 
-            # Automatic backups: a checkmark in the settings
+            # Backups: a submenu with what happened, a checkmark and the folder
+            backups = find(layout, 'Backups')
+            labels = [c[1][1].get('label', ('s', ''))[1] for c in backups[2]]
+            assert labels == ['No backup yet', '', 'Automatic backups']
+            settings = find(layout, 'Settings')
+            assert 'Automatic backups' not in [
+                c[1][1].get('label', ('s', ''))[1] for c in settings[2]]
             entry = find(layout, 'Automatic backups')
             assert entry[1]['toggle-state'][1] == 1
             assert find(layout, 'Back up now') is None
@@ -220,6 +226,7 @@ def test_tray_and_notifications(session_bus, fresh_status):
             _, layout = await host.call('/MenuBar', 'com.canonical.dbusmenu', 'GetLayout',
                                         'iias', (0, -1, []))
             assert find(layout, 'Automatic backups')[1]['toggle-state'][1] == 0
+            assert find(layout, 'Automatic backups are off')
             assert log[-1] == 'backups False'
 
             # Errors are shown and notified

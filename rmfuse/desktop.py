@@ -61,6 +61,18 @@ STATUS_ICONS = {OK: 'status-ok', BUSY: 'status-busy', ERROR: 'status-error',
 _icon_cache = {}
 
 
+def ago(stamp):
+    """'just now', '5 min ago', ... for a time.time() in the past."""
+    minutes = int((time.time() - stamp) // 60)
+    if minutes < 1:
+        return 'just now'
+    if minutes < 60:
+        return f'{minutes} min ago'
+    if minutes < 48 * 60:
+        return f'{minutes // 60} h ago'
+    return time.strftime('%d %b %Y', time.localtime(stamp))
+
+
 def menu_icon(name):
     """PNG data of one of our coloured menu icons, or None."""
     if name not in _icon_cache:
@@ -124,7 +136,8 @@ class Actions:
     def __init__(self, open_folder, set_mode, get_mode, refresh, quit,
                  get_autostart=None, set_autostart=None, logout=None,
                  get_update=None, install_update=None, folder=None, get_backups=None, set_backups=None,
-                 backup_folder=None, open_backup_folder=None):
+                 backup_folder=None, open_backup_folder=None, backup_status=None,
+                 change_backup_folder=None):
         self.open_folder = open_folder     # called with an activation token or None
         self.folder = folder               # the mount point, to show via FileManager1
         self.set_mode = set_mode
@@ -140,6 +153,8 @@ class Actions:
         self.set_backups = set_backups
         self.backup_folder = backup_folder            # callable: where backups go
         self.open_backup_folder = open_backup_folder  # called with a token or None
+        self.backup_status = backup_status  # () -> (progress text or None, last time or None)
+        self.change_backup_folder = change_backup_folder
 
 
 class Desktop:
@@ -290,12 +305,20 @@ class Desktop:
         if state == OK:
             synced = status.last_sync
             if synced is not None:
-                minutes = int((time.time() - synced) // 60)
-                ago = ('just now' if minutes < 1 else '1 min ago' if minutes == 1
-                       else f'{minutes} min ago' if minutes < 60
-                       else f'{minutes // 60} h ago')
-                text = f'Connected · synced {ago}'
+                text = f'Connected · synced {ago(synced)}'
         return state, text
+
+    def _backup_line(self):
+        if not self._backups():
+            return 'Automatic backups are off'
+        try:
+            busy, last = self.actions.backup_status() if self.actions.backup_status else (None, None)
+        except Exception:
+            busy, last = None, None
+        if busy:
+            return busy
+        return f'Last backup: {ago(last)}' if last else 'No backup yet'
+
 
     def _menu_items(self):
         """Return {id: (props, [child ids])}."""
@@ -320,16 +343,22 @@ class Desktop:
         activity_lines = more[:MAX_ACTIVITY_LINES]
         if len(more) > MAX_ACTIVITY_LINES:
             activity_lines[-1] = f'and {len(more) - MAX_ACTIVITY_LINES + 1} more'
-        top = [1] + [60 + i for i in range(len(activity_lines))] + [2, 3]
-        if self.actions.backup_folder:
-            top.append(12)
-        top.append(5)
+        top = [1] + [60 + i for i in range(len(activity_lines))] + [2, 3, 5]
         if update and self.actions.install_update:
             top.append(20)
-        top += [6, 30, 8, 9]
+        top.append(6)
+        backups = []
+        if self.actions.set_backups or self.actions.backup_folder:
+            top.append(13)
+            backups = [50, 51]
+            if self.actions.set_backups:
+                backups.append(11)
+            if self.actions.backup_folder:
+                backups.append(12)
+            if self.actions.change_backup_folder:
+                backups.append(52)
+        top += [30, 8, 9]
         settings = [31] + [40 + i for i in range(len(MODES))] + [32, 7]
-        if self.actions.set_backups:
-            settings.append(11)
         if self.actions.logout:
             settings.append(10)
 
@@ -341,7 +370,6 @@ class Desktop:
             1: (entry(text, image=STATUS_ICONS.get(state), enabled=('b', False)), []),
             2: (separator, []),
             3: (entry('Open reMarkable folder', 'folder-open-symbolic'), []),
-            12: (entry('Open backup folder', 'document-save-symbolic'), []),
             5: (entry('Sync now', 'view-refresh-symbolic'), []),
             20: (entry(f'Install update{changes}', 'software-update-available-symbolic',
                        image='update'), []),
@@ -354,9 +382,15 @@ class Desktop:
                 'toggle-type': ('s', 'checkmark'),
                 'toggle-state': ('i', 1 if self._autostart() else 0),
                 'enabled': ('b', self.actions.set_autostart is not None)}), []),
-            11: (entry('Automatic backups', 'document-save-symbolic', **{
+            13: (entry('Backups', 'document-save-symbolic',
+                       **{'children-display': ('s', 'submenu')}), backups),
+            50: (entry(self._backup_line(), enabled=('b', False)), []),
+            51: (separator, []),
+            11: (entry('Automatic backups', **{
                 'toggle-type': ('s', 'checkmark'),
                 'toggle-state': ('i', 1 if self._backups() else 0)}), []),
+            12: (entry('Open backup folder', 'folder-open-symbolic'), []),
+            52: (entry('Change folder…', 'document-edit-symbolic'), []),
             10: (entry('Log out…', 'system-log-out-symbolic'), []),
             8: (separator, []),
             9: (entry('Quit and unmount', 'media-eject-symbolic'), []),
@@ -426,6 +460,9 @@ class Desktop:
         actions = self.actions
         if item_id == 3:
             await self._open_folder()
+        elif item_id == 52 and self.actions.change_backup_folder:
+            self._nursery.start_soon(self.actions.change_backup_folder)
+            return
         elif item_id == 12 and self.actions.backup_folder:
             folder = Path(self.actions.backup_folder())
             try:

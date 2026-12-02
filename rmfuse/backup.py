@@ -34,6 +34,15 @@ def default_folder():
     return Path(os.path.expanduser(folder))
 
 
+def last_backup(dest=None):
+    """time.time() of the last backup to `dest`, or None."""
+    dest = Path(dest) if dest else default_folder()
+    try:
+        return (dest / MANIFEST).stat().st_mtime
+    except OSError:
+        return None
+
+
 def safe_name(name):
     name = (name or 'Untitled').replace('/', '∕').replace('\0', '')
     if name in ('.', '..'):

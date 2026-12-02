@@ -168,3 +168,12 @@ def test_task_progress_from_a_thread():
     trio.run(main)
     assert ['Opening X · 50%'] in seen and ['Opening X · 90%'] in seen
     assert st.activities == []
+
+
+def test_ago(monkeypatch):
+    from rmfuse import desktop
+    monkeypatch.setattr(desktop.time, 'time', lambda: 1_000_000_000)
+    assert desktop.ago(1_000_000_000 - 30) == 'just now'
+    assert desktop.ago(1_000_000_000 - 300) == '5 min ago'
+    assert desktop.ago(1_000_000_000 - 3 * 3600) == '3 h ago'
+    assert desktop.ago(1_000_000_000 - 5 * 86400).endswith('2001')

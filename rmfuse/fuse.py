@@ -1101,9 +1101,16 @@ async def back_up_now(quiet=False):
         return
     _backing_up = True
     try:
+        def progress(done, total):
+            _backup_task['text'] = f'Backing up · {done} of {total} documents'
+            task.set(_backup_task['text'])
+
         with status.busy('Backing up') as task:
-            result = await backup.backup(progress=lambda done, total: task.set(
-                f'Backing up · {done} of {total} documents'))
+            _backup_task['text'] = 'Backing up'
+            try:
+                result = await backup.backup(progress=progress)
+            finally:
+                _backup_task.clear()
     except Exception as error:
         status.notify('Backup failed', str(error), urgent=True)
         return
@@ -1119,11 +1126,31 @@ async def back_up_now(quiet=False):
 
 
 _auto_backup = [True]
+_backed_up = {}   # 'root': the cloud's root hash at the last automatic backup
+_backup_task = {}  # 'text': progress of a backup under way
 
 
 def backup_folder():
     from . import backup
     return backup.default_folder()
+
+
+def backup_status():
+    """(text of a backup under way or None, time of the last backup or None)"""
+    from . import backup
+    return _backup_task.get('text'), backup.last_backup()
+
+
+async def change_backup_folder():
+    from .cloud.api import choose_folder
+    from .config import set_option
+    folder = await trio.to_thread.run_sync(
+        choose_folder, 'Where should backups go?', backup_folder())
+    if not folder:
+        return
+    set_option('backup', 'folder', folder)
+    _backed_up.clear()  # Fill the new folder at the next check
+    status.notify('Backups now go to', folder)
 
 
 def set_auto_backup(enable):
@@ -1143,7 +1170,6 @@ async def backup_on_changes(seconds):
     file list is refreshed, so the backup follows the tablet closely.  Only
     changed documents are downloaded."""
     from .cloud.items import get_tree
-    backed_up = None   # The cloud's root hash at the last backup
     retry_at = 0
     await trio.sleep(seconds)
     while True:
@@ -1152,11 +1178,11 @@ async def backup_on_changes(seconds):
             current = tree.root_hash
         except Exception:
             current = None
-        if (_auto_backup[0] and current is not None and current != backed_up
+        if (_auto_backup[0] and current is not None and current != _backed_up.get('root')
                 and time.monotonic() >= retry_at):
             result = await back_up_now(quiet=True)
             if result is not None and not result.failed:
-                backed_up = result.root_hash
+                _backed_up['root'] = result.root_hash
             else:
                 retry_at = time.monotonic() + 3600  # Don't keep failing every minute
         await trio.sleep(seconds)
@@ -1210,6 +1236,8 @@ async def run_pyfuse3(fs, options):
                               get_backups=lambda: _auto_backup[0],
                               set_backups=set_auto_backup,
                               backup_folder=backup_folder,
+                              backup_status=backup_status,
+                              change_backup_folder=change_backup_folder,
                               open_backup_folder=lambda token=None: open_folder(
                                   str(backup_folder()), token))
             desktop = Desktop(actions, tray=options.tray,
