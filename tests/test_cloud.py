@@ -659,3 +659,22 @@ def test_templates_from_the_cloud_are_drawn(cloud, tmp_path, monkeypatch):
         pix = page.get_pixmap(dpi=226)
         dark = [pix.samples[(y * pix.width + 700) * pix.n] < 128 for y in range(40)]
         assert dark[2] and not dark[12] and dark[22], 'stripes missing'
+
+
+def test_new_drawing_code_redraws_saved_documents(monkeypatch):
+    pytest.importorskip('pyfuse3')
+    from rmfuse import render as render_mod
+    from rmfuse.config import FSMode
+    from rmfuse.fuse import RmApiFS
+
+    doc = _Doc()
+    fs = RmApiFS(FSMode.annot)
+    before = fs._disk_key(doc)
+    assert fs._disk_key(doc) == before  # Stable while nothing changes
+    monkeypatch.setattr(render_mod, '_FINGERPRINT', 'a-newer-renderer')
+    assert fs._disk_key(doc) != before
+    # Raw files don't depend on the renderer
+    raw = RmApiFS(FSMode.raw)
+    key = raw._disk_key(doc)
+    monkeypatch.setattr(render_mod, '_FINGERPRINT', 'yet-another')
+    assert raw._disk_key(doc) == key

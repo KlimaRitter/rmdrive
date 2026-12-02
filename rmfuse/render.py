@@ -70,6 +70,32 @@ PALETTE = {
 HIGHLIGHT_ALPHA = 0.75
 
 
+_FINGERPRINT = None
+
+
+def renderer_fingerprint():
+    """Changes whenever the code that draws pages changes, so that saved
+    renders from an older version are redrawn."""
+    global _FINGERPRINT
+    if _FINGERPRINT is None:
+        import hashlib
+        from importlib import metadata
+        from pathlib import Path
+        h = hashlib.sha256()
+        here = Path(__file__).parent
+        for name in ('render.py', 'templates.py', 'template_format.py'):
+            try:
+                h.update((here / name).read_bytes())
+            except OSError:
+                h.update(name.encode())
+        try:
+            h.update(metadata.version('rmrl').encode())
+        except metadata.PackageNotFoundError:
+            pass
+        _FINGERPRINT = h.hexdigest()[:16]
+    return _FINGERPRINT
+
+
 class RenderError(Exception):
     pass
 

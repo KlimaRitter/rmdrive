@@ -63,12 +63,12 @@ Schroll's work.
 
 | Your handwriting, drawn into the PDF | The tray menu |
 |---|---|
-| <img src="docs/screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note, a highlighter mark and a highlighted text selection" width="420"> | <img src="docs/screenshots/tray-menu.png" alt="The RMfuse tray menu, showing Connected, Open reMarkable folder, a Show files submenu with four modes, Refresh from cloud, Start at login, Log out and Unmount and quit" width="300"> |
+| <img src="docs/screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note, a highlighter mark and a highlighted text selection" width="420"> | <img src="docs/screenshots/tray-menu.png" alt="The RMfuse tray menu in GNOME: a status line with a green check, Open reMarkable folder, Sync now, Install update with a blue icon, Settings, and Quit and unmount" width="300"> |
 
 The screenshots use made-up sample documents. The annotated page and the
-terminal show real output from RMfuse. The tray menu is an illustration: it
-shows exactly the entries RMfuse provides, drawn in the style of GNOME, and
-it will look like the rest of your desktop.
+terminal show real output from RMfuse. The tray menu is an illustration of
+how GNOME draws it, with the entries RMfuse provides; other desktops draw it in
+their own style.
 
 ## Installation
 
@@ -181,10 +181,24 @@ until you remove it there.
 ### Tray icon and notifications
 
 In a desktop session, RMfuse shows an icon in the system tray. It shows
-whether RMfuse is connected, busy or having trouble, and its menu can open
-the folder, switch modes, refresh, start at login, unmount, and log out. RMfuse also
-shows notifications when uploads finish or fail, or when the cloud can't be
-reached.
+whether RMfuse is connected, busy or having trouble. Its menu:
+
+- **Open reMarkable folder** and **Sync now**
+- **Install update**, when a new version is available
+- **Settings**: how to show documents, **Start at login** and **Log out…**
+- **Quit and unmount**
+
+RMfuse also shows notifications when uploads finish or fail, when a large
+document is taking a while to open, or when the cloud can't be reached.
+
+### Updates
+
+When RMfuse was installed with the installer, it checks GitHub once a day for
+a newer version. If there is one, you get a notification, and **Install
+update** appears in the tray menu. Installing needs no password: it only
+updates RMfuse itself, then restarts it. To update from a terminal instead,
+run the installer again. To turn the check off, set `check = false` in the
+`[updates]` section of the config file.
 
 The icon works in KDE Plasma, XFCE, Cinnamon and most other desktops. GNOME
 needs the "AppIndicator and KStatusNotifierItem Support" extension (on Arch:
@@ -210,7 +224,7 @@ annot
 ```
 
 RMfuse checks the cloud for changes every minute. Writing `refresh` to
-`.mode`, or choosing **Refresh from cloud** in the tray menu, does it right
+`.mode`, or choosing **Sync now** in the tray menu, does it right
 away.
 
 ### Changing things
@@ -261,6 +275,7 @@ create it with the defaults. Among them:
 | `mount` | `refresh_seconds` | `60` | How often to check the cloud for changes (at least 30; 0 turns it off) |
 | `render` | `template_alpha` | `0.3` | How strongly page templates show (0 hides them) |
 | `cache` | `documents_mb` | `1024` | Space for prepared documents on disk (0 turns it off) |
+| `updates` | `check` | `true` | Look for new versions once a day |
 
 ## Known limitations
 

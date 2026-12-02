@@ -18,6 +18,11 @@
 #
 # Run with --uninstall to remove what this script installed (your login
 # tokens in ~/.config/rmfuse are kept).
+#
+# Run with --update to update an existing installation in place, without
+# installing system packages (so without asking for a password); add
+# --restart to restart the RMfuse service afterwards.  RMfuse's tray menu
+# uses this.
 
 set -euo pipefail
 
@@ -34,6 +39,51 @@ bold=$'\e[1m'; red=$'\e[31m'; green=$'\e[32m'; reset=$'\e[0m'
 [ -t 1 ] || { bold=; red=; green=; reset=; }
 step() { printf '\n%s==> %s%s\n' "$bold" "$*" "$reset"; }
 fail() { printf '\n%sError: %s%s\n' "$red" "$*" "$reset" >&2; exit 1; }
+
+UPDATE=0
+RESTART=0
+for arg in "$@"; do
+    case "$arg" in
+        --update) UPDATE=1 ;;
+        --restart) RESTART=1 ;;
+    esac
+done
+
+record_install() {
+    # Lets RMfuse know which version is installed, to look for updates
+    local commit
+    commit="$(git -C "$DIR/src" rev-parse HEAD 2>/dev/null || true)"
+    printf '{"repo": "%s", "branch": "%s", "commit": "%s", "dir": "%s"}\n' \
+        "$REPO" "$BRANCH" "$commit" "$DIR" > "$DIR/venv/rmfuse-install.json"
+}
+
+if [ "$UPDATE" = 1 ]; then
+    [ -x "$DIR/venv/bin/python" ] && [ -d "$DIR/src/.git" ] ||
+        fail "RMfuse isn't installed in $DIR; run the installer without --update"
+    step "Updating RMfuse ($BRANCH)"
+    git -C "$DIR/src" fetch --depth 1 origin "$BRANCH"
+    git -C "$DIR/src" checkout -q -B "$BRANCH" FETCH_HEAD
+    # Upgrade in place: RMfuse may be running from this environment
+    if [ -x "$DIR/venv/bin/pip" ]; then
+        "$DIR/venv/bin/pip" install --quiet "$DIR/src[pyfuse3]" &&
+            "$DIR/venv/bin/pip" install --quiet --force-reinstall --no-deps "$DIR/src" ||
+            fail "could not update RMfuse"
+    else
+        uv="$(command -v uv || echo "$DIR/uv-env/bin/uv")"
+        [ -x "$uv" ] || fail "could not find the tool to update RMfuse; run the full installer"
+        "$uv" pip install --quiet --python "$DIR/venv/bin/python" "$DIR/src[pyfuse3]" &&
+            "$uv" pip install --quiet --python "$DIR/venv/bin/python" --reinstall-package rmfuse \
+                "$DIR/src" ||
+            fail "could not update RMfuse"
+    fi
+    record_install
+    "$DIR/venv/bin/rmfuse" --menu-entry on >/dev/null 2>&1 || true
+    echo "RMfuse is updated to $(git -C "$DIR/src" rev-parse --short HEAD)."
+    if [ "$RESTART" = 1 ] && systemctl --user is-active --quiet rmfuse 2>/dev/null; then
+        systemctl --user restart rmfuse
+    fi
+    exit 0
+fi
 
 if [ "${1:-}" = "--uninstall" ]; then
     step "Removing RMfuse"
@@ -139,6 +189,7 @@ fi
 mkdir -p "$BIN"
 ln -sf "$DIR/venv/bin/rmfuse" "$BIN/rmfuse"
 version="$("$BIN/rmfuse" --version)" || fail "rmfuse was installed but does not run"
+record_install
 "$BIN/rmfuse" --menu-entry on >/dev/null || echo "Note: could not add RMfuse to the app menu."
 
 printf '\n%sRMfuse %s is installed.%s\n' "$green" "$version" "$reset"
