@@ -13,7 +13,7 @@ from jeepney import DBusAddress, MatchRule, new_method_call, new_method_return
 from jeepney.bus_messages import message_bus
 from jeepney.io.trio import open_dbus_router
 
-from rmfuse.status import Status
+from rmdrive.status import Status
 
 pytestmark = pytest.mark.skipif(not shutil.which('dbus-daemon'),
                                 reason='needs dbus-daemon')
@@ -32,7 +32,7 @@ def session_bus(monkeypatch):
 
 @pytest.fixture
 def fresh_status(monkeypatch):
-    from rmfuse import desktop, status as status_mod
+    from rmdrive import desktop, status as status_mod
     st = Status()
     monkeypatch.setattr(status_mod, 'status', st)
     monkeypatch.setattr(desktop, 'status', st)
@@ -79,7 +79,7 @@ update = [None]
 
 
 def make_actions(log):
-    from rmfuse.desktop import Actions
+    from rmdrive.desktop import Actions
     mode = ['annot']
 
     async def refresh():
@@ -102,6 +102,7 @@ def make_actions(log):
 
     return Actions(get_backups=lambda: backups[0], set_backups=set_backups,
                    open_welcome=open_welcome,
+                   open_about=lambda token=None: log.append(f'about {token}'),
                    open_folder=lambda token=None: log.append('open'),
                    set_mode=lambda m: (mode.__setitem__(0, m), log.append(f'mode {m}')),
                    get_mode=lambda: mode[0], refresh=refresh,
@@ -122,8 +123,8 @@ def find(layout, label):
 
 
 def test_tray_and_notifications(session_bus, fresh_status):
-    from rmfuse import desktop as desktop_mod
-    from rmfuse.desktop import Desktop
+    from rmdrive import desktop as desktop_mod
+    from rmdrive.desktop import Desktop
     log = []
 
     async def main():
@@ -137,9 +138,9 @@ def test_tray_and_notifications(session_bus, fresh_status):
 
             props = (await host.call('/StatusNotifierItem', 'org.freedesktop.DBus.Properties',
                                      'GetAll', 's', ('org.kde.StatusNotifierItem',)))[0]
-            assert props['Id'][1] == 'rmfuse'
-            assert props['IconName'][1] == 'rmfuse-starting-symbolic'
-            assert os.path.exists(os.path.join(props['IconThemePath'][1], 'rmfuse-ok-symbolic.svg'))
+            assert props['Id'][1] == 'rmdrive'
+            assert props['IconName'][1] == 'rmdrive-starting-symbolic'
+            assert os.path.exists(os.path.join(props['IconThemePath'][1], 'rmdrive-ok-symbolic.svg'))
 
             xml = (await host.call('/StatusNotifierItem', 'org.freedesktop.DBus.Introspectable',
                                    'Introspect'))[0]
@@ -151,7 +152,7 @@ def test_tray_and_notifications(session_bus, fresh_status):
                 await trio.sleep(0.05)
                 props = (await host.call('/StatusNotifierItem', 'org.freedesktop.DBus.Properties',
                                          'GetAll', 's', ('org.kde.StatusNotifierItem',)))[0]
-                assert props['IconName'][1] == 'rmfuse-busy-symbolic'
+                assert props['IconName'][1] == 'rmdrive-busy-symbolic'
                 assert props['ToolTip'][1][3] == 'Rendering Notes'
                 # Every task gets a line, and its text can change
                 with fresh_status.busy('Backing up') as task:
@@ -235,16 +236,21 @@ def test_tray_and_notifications(session_bus, fresh_status):
 
             # The welcome page
             await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
-                            (find(layout, 'Welcome & setup…')[0], 'clicked', ('s', ''), 0))
+                            (find(layout, 'Welcome & setup')[0], 'clicked', ('s', ''), 0))
             await trio.sleep(0.05)
             assert log[-1] == 'welcome None'
+            assert find(layout, 'Welcome & setup')[1]['icon-name'][1] == 'help-browser-symbolic'
+            await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
+                            (find(layout, 'About rMdrive')[0], 'clicked', ('s', ''), 0))
+            await trio.sleep(0.05)
+            assert log[-1] == 'about None'
             assert find(layout, 'Welcome & setup (dialogs)…') is None
 
             # Errors are shown and notified
             fresh_status.error('Cannot reach the reMarkable Cloud')
             with trio.fail_after(5):
                 await host.notified.wait()
-            assert host.notifications == [['RMfuse problem', 'Cannot reach the reMarkable Cloud']]
+            assert host.notifications == [['rMdrive problem', 'Cannot reach the reMarkable Cloud']]
             props = (await host.call('/StatusNotifierItem', 'org.freedesktop.DBus.Properties',
                                      'GetAll', 's', ('org.kde.StatusNotifierItem',)))[0]
             assert props['Status'][1] == 'NeedsAttention'
@@ -282,7 +288,7 @@ class FileManager:
 def test_open_folder_in_front(session_bus, fresh_status, tmp_path, file_manager):
     """A click hands over the panel's activation token, so the window can
     come to the front: to the file manager over D-Bus, or else to xdg-open."""
-    from rmfuse.desktop import Desktop
+    from rmdrive.desktop import Desktop
     opened = []
 
     async def main():
@@ -328,7 +334,7 @@ def test_open_folder_in_front(session_bus, fresh_status, tmp_path, file_manager)
 
 
 def test_open_folder_passes_token(monkeypatch):
-    from rmfuse import fuse
+    from rmdrive import fuse
     seen = {}
     monkeypatch.setattr(fuse.subprocess, 'Popen',
                         lambda cmd, env=None, **kw: seen.update(cmd=cmd, env=env))
@@ -341,7 +347,7 @@ def test_open_folder_passes_token(monkeypatch):
 
 
 def test_no_session_bus(monkeypatch, fresh_status):
-    from rmfuse.desktop import Desktop
+    from rmdrive.desktop import Desktop
     monkeypatch.setenv('DBUS_SESSION_BUS_ADDRESS', 'unix:path=/nonexistent/bus')
 
     async def main():

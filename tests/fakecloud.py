@@ -8,11 +8,11 @@ import uuid
 
 import httpx
 
-from rmfuse.cloud import api, cache, items
-from rmfuse.cloud.api import crc32c
-from rmfuse.cloud.config import Config
-from rmfuse.cloud.const import DEVICE_TOKEN_URL, USER_TOKEN_URL
-from rmfuse.cloud.index import (Entry, doc_entry, file_entry, format_index, index_hash,
+from rmdrive.cloud import api, cache, items
+from rmdrive.cloud.api import crc32c
+from rmdrive.cloud.config import Config
+from rmdrive.cloud.const import DEVICE_TOKEN_URL, USER_TOKEN_URL
+from rmdrive.cloud.index import (Entry, doc_entry, file_entry, format_index, index_hash,
                                 parse_index)
 
 SYNC = 'https://sync.test'
@@ -183,7 +183,7 @@ class FakeCloud:
         return httpx.Response(404)
 
     def install(self, tmp_path, register=True):
-        """Make the rmfuse.cloud module talk to this fake."""
+        """Make the rmdrive.cloud module talk to this fake."""
         config = Config(tmp_path / 'auth.json')
         if register:
             token = 'device-test'

@@ -6,8 +6,8 @@ import pytest
 from pdfrw import PdfReader
 from reportlab.pdfgen import canvas
 
-from rmfuse import render
-from rmfuse.render import SCREEN_WIDTH
+from rmdrive import render
+from rmdrive.render import SCREEN_WIDTH
 
 from .v6pages import glyph, line, page
 
@@ -145,7 +145,7 @@ def test_pdf_annotations_use_screen_resolution(monkeypatch):
 
 def test_diagnose(tmp_path, capsys):
     import zipfile
-    from rmfuse import diagnose
+    from rmdrive import diagnose
     path = tmp_path / 'doc.zip'
     with zipfile.ZipFile(path, 'w') as zf:
         zf.writestr(f'{DOC}.content', json.dumps({'orientation': 'landscape', 'cPages': {
@@ -179,12 +179,12 @@ def test_empty_notebook_is_one_blank_page():
     ('', None),
 ])
 def test_template_names(name, expected):
-    from rmfuse import templates
+    from rmdrive import templates
     assert templates.describe(name) == expected
 
 
 def test_page_templates_from_content_and_pagedata():
-    from rmfuse import templates
+    from rmdrive import templates
     new = {f'{DOC}.content': json.dumps({'cPages': {'pages': [
         {'id': 'a', 'template': {'timestamp': '1:1', 'value': 'P Grid small'}},
         {'id': 'b'}]}}).encode()}
@@ -227,7 +227,7 @@ def test_templates_are_drawn_on_notebook_pages(tmp_path, monkeypatch):
 
 def test_template_files_are_used_when_available(tmp_path, monkeypatch):
     monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path))
-    folder = tmp_path / 'rmfuse' / 'templates'
+    folder = tmp_path / 'rmdrive' / 'templates'
     folder.mkdir(parents=True)
     (folder / 'P Calendar.svg').write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="1404" height="1872">'

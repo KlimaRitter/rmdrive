@@ -5,16 +5,16 @@ import pytest
 import trio
 import trio.testing
 
-from rmfuse import backup
-from rmfuse.cloud import api, cache, items
-from rmfuse.cloud.const import TRASH_ID
+from rmdrive import backup
+from rmdrive.cloud import api, cache, items
+from rmdrive.cloud.const import TRASH_ID
 
 from .fakecloud import FakeCloud
 
 
 @pytest.fixture
 def cloud(tmp_path, monkeypatch):
-    monkeypatch.setenv('RMFUSE_CACHE_FILE', str(tmp_path / 'cache.db'))
+    monkeypatch.setenv('RMDRIVE_CACHE_FILE', str(tmp_path / 'cache.db'))
     cache.reset()
     fake = FakeCloud()
     fake.install(tmp_path)
@@ -106,8 +106,8 @@ def test_result_records_the_cloud_state(cloud, tmp_path):
 
 
 def test_backs_up_only_after_changes(monkeypatch):
-    fuse = pytest.importorskip('rmfuse.fuse')
-    from rmfuse.backup import Result
+    fuse = pytest.importorskip('rmdrive.fuse')
+    from rmdrive.backup import Result
     state = {'root': 'a'}
     runs = []
 
@@ -127,7 +127,7 @@ def test_backs_up_only_after_changes(monkeypatch):
 
     monkeypatch.setattr(items, 'get_tree', get_tree)
     monkeypatch.setattr(fuse, 'back_up_now', back_up_now)
-    from rmfuse import preferences
+    from rmdrive import preferences
     monkeypatch.setattr(preferences, 'refresh_seconds', lambda: 1)
 
     async def main():
@@ -143,7 +143,7 @@ def test_backs_up_only_after_changes(monkeypatch):
 
 
 def test_set_option_keeps_other_settings(tmp_path, monkeypatch):
-    from rmfuse import config
+    from rmdrive import config
     path = tmp_path / 'config.ini'
     path.write_text('[mount]\nrefresh_seconds = 120\n')
     monkeypatch.setattr(config, 'CONFIG_FILE', path)
@@ -155,7 +155,7 @@ def test_set_option_keeps_other_settings(tmp_path, monkeypatch):
 
 
 def test_task_progress_from_a_thread():
-    from rmfuse.status import Status, current_task
+    from rmdrive.status import Status, current_task
     st = Status()
     seen = []
     st.listeners.append(lambda: seen.append(st.activities))
@@ -173,7 +173,7 @@ def test_task_progress_from_a_thread():
 
 
 def test_ago(monkeypatch):
-    from rmfuse import desktop
+    from rmdrive import desktop
     monkeypatch.setattr(desktop.time, 'time', lambda: 1_000_000_000)
     assert desktop.ago(1_000_000_000 - 30) == 'just now'
     assert desktop.ago(1_000_000_000 - 300) == '5 min ago'

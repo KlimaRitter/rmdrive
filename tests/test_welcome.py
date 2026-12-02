@@ -6,7 +6,7 @@ import pytest
 import trio
 import trio.testing
 
-from rmfuse import config, preferences, welcome
+from rmdrive import config, preferences, welcome
 
 
 class FakePreferences:
@@ -51,8 +51,8 @@ def test_page_needs_the_key():
         resp = await client.get(url)
         assert resp.status_code == 200
         page = resp.text
-        assert 'Welcome to RMfuse' in page
-        assert '/*RMFUSE_DATA*/null' not in page and server.key in page
+        assert 'Welcome to rMdrive' in page
+        assert '/*RMDRIVE_DATA*/null' not in page and server.key in page
         assert "frame-ancestors 'none'" in resp.headers['content-security-policy']
         assert (await client.get('/?key=wrong')).status_code == 403
         assert (await client.get('/')).status_code == 403
@@ -65,7 +65,7 @@ def test_page_needs_the_key():
 
 def test_assets():
     async def test(client, server, url):
-        for name in ('files.png', 'annotations.png', 'tray.png', 'rmfuse.svg'):
+        for name in ('files.png', 'annotations.png', 'tray.png', 'rmdrive.svg'):
             resp = await client.get(f'/assets/{name}')
             assert resp.status_code == 200, name
         assert (await client.get('/assets/index.html')).status_code == 404
@@ -77,7 +77,7 @@ def test_assets():
 
 def test_api():
     async def test(client, server, url):
-        key = {'x-rmfuse-key': server.key}
+        key = {'x-rmdrive-key': server.key}
         resp = await client.post('/api/save', json={'mode': 'raw'})
         assert resp.status_code == 403                       # No key
         resp = await client.post('/api/save', content='mode=raw', headers=key)
@@ -116,7 +116,7 @@ def test_stops_when_idle(monkeypatch):
 def config_file(tmp_path, monkeypatch):
     path = tmp_path / 'config.ini'
     monkeypatch.setattr(config, 'CONFIG_FILE', path)
-    from rmfuse import service
+    from rmdrive import service
     autostart = []
     monkeypatch.setattr(service, 'is_enabled', lambda: bool(autostart and autostart[-1]))
     monkeypatch.setattr(service, 'enable', lambda mountpoint: autostart.append(True))

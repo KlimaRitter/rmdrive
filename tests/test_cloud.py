@@ -5,11 +5,11 @@ import zipfile
 import pytest
 import trio
 
-from rmfuse.cloud import api, cache, items
-from rmfuse.cloud.const import ROOT_ID, TRASH_ID, FileType
-from rmfuse.cloud.exceptions import AuthError, RenderError
-from rmfuse.cloud.index import Entry, format_index, index_hash, parse_index
-from rmfuse.cloud.items import Document, Folder, Item, invalidate_cache
+from rmdrive.cloud import api, cache, items
+from rmdrive.cloud.const import ROOT_ID, TRASH_ID, FileType
+from rmdrive.cloud.exceptions import AuthError, RenderError
+from rmdrive.cloud.index import Entry, format_index, index_hash, parse_index
+from rmdrive.cloud.items import Document, Folder, Item, invalidate_cache
 
 from .fakecloud import FakeCloud
 from .v6pages import line as v6line, page as v6page
@@ -21,8 +21,8 @@ V5_EMPTY_PAGE = (b'reMarkable .lines file, version=5          '
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
-    monkeypatch.setenv('RMFUSE_CACHE_FILE', str(tmp_path / 'cache.db'))
-    monkeypatch.setenv('RMFUSE_RENDER_CACHE', str(tmp_path / 'rendered'))
+    monkeypatch.setenv('RMDRIVE_CACHE_FILE', str(tmp_path / 'cache.db'))
+    monkeypatch.setenv('RMDRIVE_RENDER_CACHE', str(tmp_path / 'rendered'))
     cache.reset()
     yield
     cache.reset()
@@ -42,7 +42,7 @@ def run(afunc, *args):
 
 
 def reload(cloud, tmp_path):
-    """Start over with a fresh client, as if rmfuse were restarted."""
+    """Start over with a fresh client, as if rmdrive were restarted."""
     cache.reset()
     cloud.install(tmp_path)
 
@@ -363,18 +363,18 @@ def test_root_index_name_is_discovered(tmp_path, root_name):
 
 
 def test_checkhash(cloud, capsys):
-    from rmfuse.cloud import checkhash
+    from rmdrive.cloud import checkhash
     cloud.add_pdf('Doc')
     run(checkhash.main)
     assert 'RESULT: entries-hash everywhere' in capsys.readouterr().out
 
 
 def test_menu_entry(tmp_path, monkeypatch):
-    from rmfuse import service
+    from rmdrive import service
     monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path))
     entry = service.install_menu_entry()
     text = entry.read_text()
-    assert 'Name=reMarkable Cloud' in text and '--launch' in text and 'Icon=rmfuse' in text
+    assert 'Name=reMarkable Cloud' in text and '--launch' in text and 'Icon=rmdrive' in text
     assert service.icon_path().read_text().startswith('<svg')
     service.remove_menu_entry()
     assert not entry.exists() and not service.icon_path().exists()
@@ -422,11 +422,11 @@ def test_import_raw_rejects_non_documents(cloud, contents):
 
 
 def test_logout_forgets_login_and_cache(tmp_path, monkeypatch):
-    import rmfuse.cloud.config as config_mod
-    from rmfuse.cloud.logout import logout
+    import rmdrive.cloud.config as config_mod
+    from rmdrive.cloud.logout import logout
     auth = tmp_path / 'auth.json'
     legacy = tmp_path / 'rmcl.json'
-    monkeypatch.setenv('RMFUSE_AUTH_FILE', str(auth))
+    monkeypatch.setenv('RMDRIVE_AUTH_FILE', str(auth))
     monkeypatch.setattr(config_mod, 'LEGACY_CONFIG_FILE', legacy)
     auth.write_text('{"devicetoken": "secret", "usertoken": "x"}')
     legacy.write_text('{"devicetoken": "old secret", "other": 1}')
@@ -443,9 +443,9 @@ def test_logout_forgets_login_and_cache(tmp_path, monkeypatch):
 
 def test_slow_open_notifies(monkeypatch):
     pytest.importorskip('pyfuse3')
-    from rmfuse import fuse as rfuse
-    from rmfuse.config import FSMode
-    from rmfuse.status import status
+    from rmdrive import fuse as rfuse
+    from rmdrive.config import FSMode
+    from rmdrive.status import status
 
     class SlowDoc:
         name = 'Big notebook'
@@ -475,9 +475,9 @@ def test_slow_open_notifies(monkeypatch):
 
 def test_reopening_reuses_contents(monkeypatch):
     pytest.importorskip('pyfuse3')
-    from rmfuse import fuse as rfuse
-    from rmfuse.config import FSMode
-    from rmfuse.status import status
+    from rmdrive import fuse as rfuse
+    from rmdrive.config import FSMode
+    from rmdrive.status import status
 
     class CountingDoc:
         id = 'doc'
@@ -551,14 +551,14 @@ class _Doc:
 
 def test_rendered_documents_are_kept_on_disk(tmp_path):
     pytest.importorskip('pyfuse3')
-    from rmfuse import rendercache
-    from rmfuse.config import FSMode
-    from rmfuse.fuse import RmApiFS
+    from rmdrive import rendercache
+    from rmdrive.config import FSMode
+    from rmdrive.fuse import RmApiFS
 
     doc = _Doc()
 
     async def open_with_fresh_fs(mode=FSMode.annot):
-        fs = RmApiFS(mode)  # As if rmfuse had restarted
+        fs = RmApiFS(mode)  # As if rmdrive had restarted
         return (await fs._load_shared(doc)).read()
 
     assert run(open_with_fresh_fs) == b'%PDF rendered h1'
@@ -576,7 +576,7 @@ def test_rendered_documents_are_kept_on_disk(tmp_path):
 
 
 def test_render_settings_are_part_of_the_key():
-    from rmfuse import rendercache
+    from rmdrive import rendercache
     a = rendercache.make_key('h', 'annot', {'template_alpha': 0.3})
     b = rendercache.make_key('h', 'annot', {'template_alpha': 0.5})
     c = rendercache.make_key('h', 'orig', {'template_alpha': 0.3})
@@ -586,7 +586,7 @@ def test_render_settings_are_part_of_the_key():
 
 def test_document_cache_keeps_to_its_size_limit():
     import os, time
-    from rmfuse import rendercache
+    from rmdrive import rendercache
     past = time.time() - 1000
     for i in range(5):
         rendercache.put(f'k{i}', b'x' * 1000, max_bytes=10_000)
@@ -600,9 +600,9 @@ def test_document_cache_keeps_to_its_size_limit():
 
 
 def test_logout_clears_saved_documents(tmp_path, monkeypatch):
-    from rmfuse import rendercache
-    from rmfuse.cloud.logout import logout
-    monkeypatch.setenv('RMFUSE_AUTH_FILE', str(tmp_path / 'auth.json'))
+    from rmdrive import rendercache
+    from rmdrive.cloud.logout import logout
+    monkeypatch.setenv('RMDRIVE_AUTH_FILE', str(tmp_path / 'auth.json'))
     rendercache.put('k', b'notes', max_bytes=1000)
     logout()
     assert not rendercache.cache_dir().exists()
@@ -610,15 +610,15 @@ def test_logout_clears_saved_documents(tmp_path, monkeypatch):
 
 def test_kernel_is_told_to_recheck_soon():
     pytest.importorskip('pyfuse3')
-    from rmfuse import fuse as rfuse
-    from rmfuse.config import FSMode
+    from rmdrive import fuse as rfuse
+    from rmdrive.config import FSMode
     fs = rfuse.RmApiFS(FSMode.annot)
     entry = run(fs._getattr, 2)  # The .mode file
     assert entry.attr_timeout == entry.entry_timeout == rfuse.ATTR_TIMEOUT <= 30
 
 
 def test_listtemplates(cloud, capsys):
-    from rmfuse.cloud import listtemplates
+    from rmdrive.cloud import listtemplates
     cloud.add_pdf('Not a template')
     cloud.add_item('My planner', 'TemplateType',
                    files={'{ID}.template': b'{"name": "My planner", "items": []}'})
@@ -663,9 +663,9 @@ def test_templates_from_the_cloud_are_drawn(cloud, tmp_path, monkeypatch):
 
 def test_new_drawing_code_redraws_saved_documents(monkeypatch):
     pytest.importorskip('pyfuse3')
-    from rmfuse import render as render_mod
-    from rmfuse.config import FSMode
-    from rmfuse.fuse import RmApiFS
+    from rmdrive import render as render_mod
+    from rmdrive.config import FSMode
+    from rmdrive.fuse import RmApiFS
 
     doc = _Doc()
     fs = RmApiFS(FSMode.annot)

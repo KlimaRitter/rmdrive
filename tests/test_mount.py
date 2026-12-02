@@ -14,17 +14,17 @@ pytestmark = pytest.mark.skipif(not os.path.exists('/dev/fuse') or not shutil.wh
 
 import trio  # noqa: E402
 
-from rmfuse.cloud import api, cache, items  # noqa: E402
-from rmfuse.config import FSMode  # noqa: E402
-from rmfuse.fuse import RmApiFS  # noqa: E402
+from rmdrive.cloud import api, cache, items  # noqa: E402
+from rmdrive.config import FSMode  # noqa: E402
+from rmdrive.fuse import RmApiFS  # noqa: E402
 
 from .fakecloud import FakeCloud  # noqa: E402
 
 
 @pytest.fixture
 def mounted(tmp_path, monkeypatch):
-    monkeypatch.setenv('RMFUSE_CACHE_FILE', str(tmp_path / 'cache.db'))
-    monkeypatch.setenv('RMFUSE_RENDER_CACHE', str(tmp_path / 'rendered'))
+    monkeypatch.setenv('RMDRIVE_CACHE_FILE', str(tmp_path / 'cache.db'))
+    monkeypatch.setenv('RMDRIVE_RENDER_CACHE', str(tmp_path / 'rendered'))
     cache.reset()
     cloud = FakeCloud()
     cloud.install(tmp_path)
