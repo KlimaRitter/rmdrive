@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>rM Drive: your reMarkable Cloud as a folder on Linux</title>
-<meta name="description" content="rM Drive shows your reMarkable Cloud as an ordinary folder on Linux. Drag PDFs in, drag documents out as PDFs with your handwriting.">
+<title>rM Drive: your reMarkable as a folder on Linux</title>
+<meta name="description" content="rM Drive shows your reMarkable as a normal folder on your Linux computer. Copy files in, and get PDFs with your handwriting out.">
 <link rel="icon" href="rmdrive.svg">
 <style>
 :root {
@@ -73,6 +73,8 @@ pre { background: var(--soft); border-radius: 8px; padding: 14px 16px; overflow-
 .tile { border: 1px solid var(--line); border-radius: 10px; padding: 14px; font-size: 14px; background: var(--win); }
 .tile b { display: block; font-family: var(--serif); font-size: 17px; margin-bottom: 2px; }
 
+.steps { padding-left: 20px; margin: 14px 0 0; } .steps li { margin: 6px 0; }
+button.btn { font: inherit; font-weight: 600; cursor: pointer; }
 /* Footer bar */
 footer { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 10px 18px; display: flex; align-items: center;
          gap: 16px; font-size: 13px; color: var(--dim); }
@@ -105,12 +107,12 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
   <aside>
     <a class="brand" href="#overview"><img src="rmdrive.svg" alt=""><b>rM Drive</b></a>
     <nav id="nav">
-      <a href="#overview"><span>1</span>Overview</a>
-      <a href="#files"><span>2</span>Your files</a>
-      <a href="#handwriting"><span>3</span>Handwriting</a>
-      <a href="#tray"><span>4</span>Tray &amp; setup</a>
-      <a href="#install"><span>5</span>Install</a>
-      <a href="#about"><span>6</span>About &amp; AI</a>
+      <a href="#overview"><span>1</span>What is it?</a>
+      <a href="#files"><span>2</span>How it works</a>
+      <a href="#handwriting"><span>3</span>Your notes</a>
+      <a href="#tray"><span>4</span>Settings</a>
+      <a href="#install"><span>5</span>Get it</a>
+      <a href="#about"><span>6</span>Good to know</a>
     </nav>
     <div class="side-foot">
       <a href="https://github.com/KlimaRitter/rmdrive">GitHub</a>
@@ -121,72 +123,76 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
   <main>
     <section class="panel" id="overview">
       <div>
-        <div class="eyebrow">Linux &middot; reMarkable Cloud</div>
-        <h2>Your reMarkable Cloud, as a folder.</h2>
-        <p class="lead">Moving files to and from your tablet is as easy as with a USB stick.</p>
-        <div class="chips"><span class="chip">Drag &amp; drop upload</span><span class="chip">PDF with handwriting</span><span class="chip">Backups</span><span class="chip">Tray icon</span></div>
-        <div class="btns"><a class="btn primary" href="#install">Install</a><a class="btn" href="teaser.mp4">Video with sound</a></div>
+        <div class="eyebrow">For Linux computers</div>
+        <h2>Your reMarkable, right in your file manager.</h2>
+        <p class="lead">rM Drive shows everything on your reMarkable as a normal folder on your computer. Copy a file in, and it appears on your tablet. Copy a notebook out, and you get a PDF.</p>
+        <div class="btns"><a class="btn primary" href="#install">Get it</a><a class="btn" href="teaser.mp4">Watch the 16-second video</a></div>
       </div>
       <div class="shot"><img src="teaser.gif" alt="A PDF is dragged into the reMarkable folder and appears on the tablet; handwriting written on the tablet appears in the folder as a PDF"></div>
     </section>
 
     <section class="panel" id="files">
       <div>
-        <div class="eyebrow">Upload &amp; download</div>
-        <h2>Works with the file manager you already use.</h2>
-        <p class="lead">Browse, open, rename, move and delete documents with any file manager or command-line tool.</p>
+        <div class="eyebrow">How it works</div>
+        <h2>Use it like a USB stick.</h2>
+        <p class="lead">Open the Files app you already know. Your reMarkable is a folder there. There is nothing new to learn.</p>
         <div class="tiles">
-          <div class="tile"><b>Upload</b>Drag a PDF or EPUB in. It reaches the tablet at the next sync.</div>
-          <div class="tile"><b>Download</b>Drag a document out and get a PDF with your handwriting.</div>
-          <div class="tile"><b>Backups</b>Every document saved locally; only changes are downloaded.</div>
+          <div class="tile"><b>Put files on your tablet</b>Drag a PDF or e-book into the folder. A short while later it shows up on your reMarkable.</div>
+          <div class="tile"><b>Take files off your tablet</b>Drag a notebook out of the folder. You get a PDF you can open, print or send.</div>
+          <div class="tile"><b>Keep a safe copy</b>rM Drive can save a copy of everything on your computer. Later, it only copies what has changed.</div>
         </div>
       </div>
-      <div class="shot"><img src="screenshots/files-grid.png" alt="GNOME Files showing the mounted remarkable folder as a grid with folders and documents with previews"></div>
+      <div class="shot"><img src="screenshots/files-grid.png" alt="The Files app showing the reMarkable folder with small previews of each document"></div>
     </section>
 
     <section class="panel" id="handwriting">
       <div>
-        <div class="eyebrow">Own renderer</div>
-        <h2>Your handwriting, drawn into the PDF.</h2>
-        <p class="lead">Annotations from tablet software 3.0 and later, and from older versions: pen strokes, highlighter and text selections, with page templates.</p>
+        <div class="eyebrow">Your notes</div>
+        <h2>Your handwriting comes along.</h2>
+        <p class="lead">When you copy a document off your tablet, your pen writing, highlights and margin notes are already in the PDF, right where you put them.</p>
+        <p class="dim">Works with notes from older and newer reMarkable software.</p>
       </div>
-      <div class="shot"><img src="screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note and a highlighter mark"></div>
+      <div class="shot"><img src="screenshots/annotations.png" alt="A PDF page with handwritten notes, a circled word with an arrow and a yellow highlight"></div>
     </section>
 
     <section class="panel" id="tray">
       <div>
-        <div class="eyebrow">Desktop integration</div>
-        <h2>Everything from the tray.</h2>
-        <p class="lead">Status, sync, updates, settings and start at login, plus notifications.</p>
-        <div class="note"><b>On GNOME</b>, install the &ldquo;AppIndicator and KStatusNotifierItem Support&rdquo; extension to see the icon. Without it, rM Drive opens its setup page at every start.</div>
+        <div class="eyebrow">Settings</div>
+        <h2>A small icon keeps you in control.</h2>
+        <p class="lead">rM Drive puts a small icon at the top of your screen. Click it to open your folder, see that everything is up to date, change settings or quit.</p>
+        <div class="note"><b>Don&rsquo;t see the icon?</b> Some desktops, such as the standard one on Ubuntu and Fedora (GNOME), hide icons like this. Installing the free add-on &ldquo;AppIndicator and KStatusNotifierItem Support&rdquo; brings it back, and we recommend it. Without it, rM Drive shows its settings page every time it starts.</div>
       </div>
-      <div class="shot" style="justify-self:center;max-width:360px"><img src="screenshots/tray-menu.png" alt="The rM Drive tray menu in GNOME"></div>
+      <div class="shot" style="justify-self:center;max-width:360px"><img src="screenshots/tray-menu.png" alt="The menu that opens when you click the rM Drive icon"></div>
     </section>
 
     <section class="panel solo" id="install">
       <div>
-        <div class="eyebrow">One command</div>
-        <h2>Install rM Drive.</h2>
-        <p class="lead">For Arch, Debian/Ubuntu, Fedora and openSUSE. Your reMarkable account needs a tablet paired with it.</p>
-        <pre><code>curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash</code></pre>
-        <p class="dim">Sets up FUSE 3, rM Drive and the <code>rmdrive</code> command. More in the <a href="https://github.com/KlimaRitter/rmdrive#installation">README</a>.</p>
-        <div class="btns"><a class="btn primary" href="https://github.com/KlimaRitter/rmdrive">View on GitHub</a></div>
+        <div class="eyebrow">Takes about a minute</div>
+        <h2>Get rM Drive.</h2>
+        <p class="lead">You need a Linux computer (for example Ubuntu, Fedora, Arch or openSUSE) and a reMarkable account with your tablet connected to it.</p>
+        <ol class="steps">
+          <li><b>Open the app called &ldquo;Terminal&rdquo;.</b> It is a window where you type commands.</li>
+          <li><b>Copy the line below, paste it into the Terminal and press Enter.</b></li>
+        </ol>
+        <pre><code id="cmd">curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash</code></pre>
+        <div class="btns" style="margin-top:0"><button class="btn primary" id="copy" type="button">Copy the line</button><a class="btn" href="https://github.com/KlimaRitter/rmdrive#installation">More help</a></div>
+        <p class="dim">The first time, rM Drive asks for a one-time code from your reMarkable account. It then shows up as a folder called &ldquo;reMarkable&rdquo; in your home folder.</p>
       </div>
     </section>
 
     <section class="panel solo" id="about">
       <div>
         <div class="eyebrow">Good to know</div>
-        <h2>About this project &amp; AI.</h2>
-        <div class="note"><b>Developed with AI assistance.</b> Large parts of rM Drive, including the cloud client, the handwriting renderer, the desktop integration, the installer and this website, were written by AI coding assistants (Claude by Anthropic, GitHub Copilot), directed and tested by the maintainer on a real reMarkable account. It has an automated test suite, but not the long real-world use of the original RMfuse. Keep backups of anything important, and please report problems.</div>
-        <p class="dim">rM Drive continues <a href="https://github.com/rschroll/rmfuse">RMfuse</a> by Robert Schroll. MIT licensed, provided without any warranty. Not affiliated with or endorsed by reMarkable AS.</p>
+        <h2>Made with the help of AI.</h2>
+        <div class="note">Most of rM Drive, and this website, was written by AI assistants (Claude and GitHub Copilot). A person guided the work and tried it out with a real reMarkable account. It has been tested, but it is newer than most programs, so please keep a backup of anything important. If something doesn&rsquo;t work, tell us on GitHub.</div>
+        <p class="dim"><b>Free for everyone.</b> rM Drive is free software, based on <a href="https://github.com/rschroll/rmfuse">RMfuse</a> by Robert Schroll. It comes without any warranty and is not connected to the company reMarkable.</p>
+        <div class="btns"><a class="btn" href="https://github.com/KlimaRitter/rmdrive">See it on GitHub</a></div>
       </div>
     </section>
   </main>
 
   <footer>
-    <span class="ai"><b>AI disclosure:</b> this project and website were developed with AI assistance.</span>
-    <span class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd></span>
+    <span class="ai"><b>Made with AI.</b> This program and website were created with AI assistance. <a href="#about">Read more</a></span>
     <span class="pager"><button id="prev" aria-label="Previous">&larr;</button><button id="next" aria-label="Next">&rarr;</button></span>
   </footer>
 </div>
@@ -213,6 +219,12 @@ let x0 = null;
 addEventListener('touchstart', e => x0 = e.touches[0].clientX, {passive: true});
 addEventListener('touchend', e => { if (x0 === null) return; const d = e.changedTouches[0].clientX - x0; x0 = null;
   if (Math.abs(d) > 60) show(current + (d < 0 ? 1 : -1), true); });
+document.getElementById('copy').onclick = async e => {
+  const b = e.currentTarget, text = document.getElementById('cmd').textContent;
+  try { await navigator.clipboard.writeText(text); b.textContent = 'Copied!'; }
+  catch { getSelection().selectAllChildren(document.getElementById('cmd')); b.textContent = 'Now press Ctrl+C'; }
+  setTimeout(() => b.textContent = 'Copy the line', 2500);
+};
 fromHash();
 </script>
 </body>
