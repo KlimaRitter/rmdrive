@@ -381,7 +381,7 @@ class Desktop:
             2: (separator, []),
             3: (entry('Open reMarkable folder', 'folder-open-symbolic'), []),
             5: (entry('Sync now', 'view-refresh-symbolic'), []),
-            21: (entry('Check for updates', 'system-search-symbolic', image='search'), []),
+            21: (entry('Check for updates', 'software-update-available-symbolic', image='check-update'), []),
             20: (entry(f'Install update{changes}', 'software-update-available-symbolic',
                        image='update'), []),
             6: (separator, []),

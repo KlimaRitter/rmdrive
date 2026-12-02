@@ -201,7 +201,7 @@ def test_tray_and_notifications(session_bus, fresh_status):
             # Without a known update, the menu offers to look for one
             check = find(layout, 'Check for updates')
             assert bytes(check[1]['icon-data'][1]) == \
-                (Path(desktop_mod.__file__).parent / 'icons/menu/search.png').read_bytes()
+                (Path(desktop_mod.__file__).parent / 'icons/menu/check-update.png').read_bytes()
             await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
                             (check[0], 'clicked', ('s', ''), 0))
             await trio.sleep(0.05)
