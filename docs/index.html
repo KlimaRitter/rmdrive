@@ -39,11 +39,11 @@ header p.lead { font-size: 19px; max-width: 620px; margin: 0 auto; color: var(--
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 26px; margin-bottom: 22px; }
 .shot { border-radius: 4px; overflow: hidden; border: 1px solid var(--line); margin-top: 16px; }
 .shot img { display: block; width: 100%; height: auto; }
-.hero { margin: 0 auto 30px; max-width: 800px; }
+.hero { margin: 0 0 30px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 22px; margin-bottom: 22px; }
 .grid .card { margin: 0; }
 .grid h3 { font-family: var(--serif); margin: 0 0 4px; font-size: 19px; }
-.two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 22px; align-items: start; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: center; }
 @media (max-width: 640px) { .two { grid-template-columns: 1fr; } h1 { font-size: 34px; } }
 footer { text-align: center; color: var(--dim); font-size: 14px; padding: 10px 16px 50px; }
 </style>
@@ -52,9 +52,10 @@ footer { text-align: center; color: var(--dim); font-size: 14px; padding: 10px 1
 <main>
   <header>
     <img class="logo" src="rmdrive.svg" alt="">
-    <h1>Your reMarkable Cloud as a folder</h1>
-    <p class="lead">rM Drive shows your reMarkable Cloud as an ordinary folder on Linux. Moving files
-      to and from your tablet is as easy as with a USB stick.</p>
+    <h1>rM Drive</h1>
+    <p class="lead" style="font-family:var(--serif);font-size:24px;color:var(--text)">Your reMarkable Cloud as a folder</p>
+    <p class="lead">An ordinary folder on Linux. Moving files to and from your tablet is as easy as
+      with a USB stick.</p>
     <div class="buttons">
       <a class="btn primary" href="#install">Install</a>
       <a class="btn" href="https://github.com/KlimaRitter/rmdrive">View on GitHub</a>
@@ -89,15 +90,18 @@ footer { text-align: center; color: var(--dim); font-size: 14px; padding: 10px 1
       <h2>Your handwriting, drawn into the PDF</h2>
       <p>Annotations from current tablet software (3.0 and later) and older versions are drawn
          by rM Drive's own renderer: pen strokes, highlighter, and text selections.</p>
-      <div class="shot"><img src="screenshots/annotations.png"
-        alt="A PDF page with pen strokes, a circled word with an arrow to a margin note and a highlighter mark"></div>
     </div>
+    <div class="shot" style="margin:0"><img src="screenshots/annotations.png"
+      alt="A PDF page with pen strokes, a circled word with an arrow to a margin note and a highlighter mark"></div>
+  </div>
+
+  <div class="card two">
+    <div class="shot" style="margin:0"><img src="screenshots/tray-menu.png" alt="The rM Drive tray menu in GNOME"></div>
     <div>
       <h2>Tray icon</h2>
       <p>Status, sync, updates, settings and start at login, all from the tray menu.</p>
       <p class="dim" style="font-size:14px">On GNOME, install the &ldquo;AppIndicator and KStatusNotifierItem
          Support&rdquo; extension for the icon. Without it, rM Drive opens its setup page at every start.</p>
-      <div class="shot"><img src="screenshots/tray-menu.png" alt="The rM Drive tray menu in GNOME"></div>
     </div>
   </div>
 
