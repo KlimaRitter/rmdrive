@@ -61,14 +61,27 @@ Schroll's work.
 
 ## Screenshots
 
+Your reMarkable Cloud in GNOME Files, with previews of the pages:
+
+<p align="center">
+  <img src="docs/screenshots/files-grid.png" alt="GNOME Files showing the mounted remarkable folder as a grid: folders such as Books, Lectures and Notes, and documents with previews, including a notebook with handwriting on lined paper, a checklist with ticked boxes, a sketch on grid paper and an annotated article" width="760">
+</p>
+
+The same folder as a list. Documents are read-only (the lock), and can be
+copied, moved, renamed and deleted like any other file:
+
+<p align="center">
+  <img src="docs/screenshots/files-list.png" alt="GNOME Files showing the mounted remarkable folder as a list, with folders, documents with small previews, sizes and modification dates, and the remarkable drive in the sidebar" width="760">
+</p>
+
 | Your handwriting, drawn into the PDF | The tray menu |
 |---|---|
 | <img src="docs/screenshots/annotations.png" alt="A PDF page with pen strokes, a circled word with an arrow to a margin note, a highlighter mark and a highlighted text selection" width="420"> | <img src="docs/screenshots/tray-menu.png" alt="The RMfuse tray menu in GNOME: a status line with a green check, Open reMarkable folder, Sync now, Install update with a blue icon, Settings, and Quit and unmount" width="300"> |
 
-The screenshots use made-up sample documents. The annotated page and the
-terminal show real output from RMfuse. The tray menu is an illustration of
-how GNOME draws it, with the entries RMfuse provides; other desktops draw it in
-their own style.
+The screenshots use made-up sample documents. The annotated page, the
+terminal and the page previews show real output from RMfuse. The Files windows
+and the tray menu are illustrations of how GNOME shows them; other desktops
+show them in their own style.
 
 ## Installation
 
