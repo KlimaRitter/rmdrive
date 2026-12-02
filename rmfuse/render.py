@@ -365,7 +365,7 @@ def _draw_strokes(c, strokes, on_pdf=None):
 
 
 def _draw_page(c, content: PageContent, page_w, page_h, scale, template=None,
-               template_alpha=0.3, on_pdf=False):
+               template_alpha=0.3, on_pdf=False, cloud_templates=None):
     """Draw `content` on a reportlab canvas page of page_w x page_h points,
     where `scale` is points per screen pixel, over page template `template`."""
     c.saveState()
@@ -373,7 +373,8 @@ def _draw_page(c, content: PageContent, page_w, page_h, scale, template=None,
     c.scale(scale, -scale)
     if template:
         from . import templates
-        templates.draw(c, template, page_w / scale, page_h / scale, template_alpha)
+        templates.draw(c, template, page_w / scale, page_h / scale, template_alpha,
+                       cloud_templates)
     c.setLineCap(1)
     c.setLineJoin(1)
 
@@ -434,12 +435,15 @@ def page_order(content: dict, has_base: bool):
 
 
 def needs_new_renderer(doc_id: str, files: Dict[str, bytes]) -> bool:
-    return any(name.startswith(f'{doc_id}/') and name.endswith('.rm') and is_v6(data)
-               for name, data in files.items())
+    """Whether to use our renderer rather than rmrl.  rmrl is only used for
+    documents whose handwriting is all in the old format."""
+    pages = [data for name, data in files.items()
+             if name.startswith(f'{doc_id}/') and name.endswith('.rm')]
+    return not pages or any(is_v6(data) for data in pages)
 
 
 def render(doc_id: str, files: Dict[str, bytes], progress_cb=None,
-           template_alpha=0.3) -> io.BytesIO:
+           template_alpha=0.3, cloud_templates=None) -> io.BytesIO:
     """Render a document, given its files, as a PDF.  `template_alpha` is how
     strongly page templates show (0 hides them)."""
     from pdfrw import PageMerge, PdfReader, PdfWriter
@@ -503,7 +507,8 @@ def render(doc_id: str, files: Dict[str, bytes], progress_cb=None,
         template = page_templates.get(page_id) if index is None else None
         if page_content is not None or template:
             _draw_page(c, page_content or PageContent([], [], []), page_w, page_h, scale,
-                       template, template_alpha, on_pdf=index is not None)
+                       template, template_alpha, on_pdf=index is not None,
+                       cloud_templates=cloud_templates)
         c.showPage()
         plan.append((index, n_overlay))
         n_overlay += 1

@@ -615,3 +615,47 @@ def test_kernel_is_told_to_recheck_soon():
     fs = rfuse.RmApiFS(FSMode.annot)
     entry = run(fs._getattr, 2)  # The .mode file
     assert entry.attr_timeout == entry.entry_timeout == rfuse.ATTR_TIMEOUT <= 30
+
+
+def test_listtemplates(cloud, capsys):
+    from rmfuse.cloud import listtemplates
+    cloud.add_pdf('Not a template')
+    cloud.add_item('My planner', 'TemplateType',
+                   files={'{ID}.template': b'{"name": "My planner", "items": []}'})
+    run(listtemplates.main)
+    out = capsys.readouterr().out
+    assert "Template 1: 'My planner'" in out
+    assert 'file: template' in out and '"name": "My planner"' in out
+    assert '1 template(s) in the cloud' in out
+
+
+def test_templates_from_the_cloud_are_drawn(cloud, tmp_path, monkeypatch):
+    pymupdf = pytest.importorskip('pymupdf')
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'no-template-files'))
+    stripes = {'name': 'Stripes', 'items': [{
+        'type': 'group', 'boundingBox': {'x': 0, 'y': 0, 'width': 'templateWidth', 'height': 20},
+        'repeat': {'rows': 'down'},
+        'children': [{'type': 'path', 'fillColor': '#000000', 'strokeColor': '#00000000',
+                      'data': ['M', 0, 0, 'L', 'parentWidth', 0, 'L', 'parentWidth', 10,
+                               'L', 0, 10, 'Z']}]}]}
+    tpl_id = cloud.add_item('My stripes', 'TemplateType',
+                            files={'{ID}.template': json.dumps(stripes).encode(),
+                                   '{ID}.content': b'{}'})
+    nb_id = cloud.add_item('Notes', 'DocumentType', files={
+        '{ID}.content': json.dumps({'cPages': {'pages': [
+            {'id': 'a', 'template': {'value': 'My stripes'}},   # by name in the cloud
+            {'id': 'b', 'template': {'value': 'Stripes'}},      # by the template's own name
+            {'id': 'c', 'template': {'value': tpl_id}}]}}).encode()})
+
+    async def main():
+        root = await Item.get_by_id(ROOT_ID)
+        assert sorted(c.name for c in root.children) == ['.trash', 'Notes']  # Not a file
+        tree = await items.get_tree()
+        assert [t for t, _ in tree.templates_fingerprint()] == [tpl_id]
+        doc = await Item.get_by_id(nb_id)
+        return (await doc.annotated(template_alpha=1.0)).read()
+    pdf = run(main)
+    for page in pymupdf.open(stream=pdf, filetype='pdf'):
+        pix = page.get_pixmap(dpi=226)
+        dark = [pix.samples[(y * pix.width + 700) * pix.n] < 128 for y in range(40)]
+        assert dark[2] and not dark[12] and dark[22], 'stripes missing'

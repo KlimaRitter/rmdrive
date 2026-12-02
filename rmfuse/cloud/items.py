@@ -23,6 +23,7 @@ from .utils import from_ms, now, to_ms
 log = logging.getLogger(__name__)
 
 DOCUMENT = 'DocumentType'
+TEMPLATE = 'TemplateType'
 FOLDER = 'CollectionType'
 MAX_COMMIT_ATTEMPTS = 5
 RM_HEADER = b'reMarkable .lines file, version='
@@ -42,6 +43,8 @@ class Tree:
         self.generation = None
         self.schema = 3
         self.refresh_deadline = None
+        self.templates = {}
+        self._template_cache = {}  # hash -> parsed template
         self.failed_until = None
         self.last_error = None
         self.refresh_lock = trio.Lock()
@@ -116,6 +119,13 @@ class Tree:
                 new_entries[entry.id] = entry
                 nursery.start_soon(load, entry)
 
+        # Page templates (from reMarkable Methods, or made by the user) are
+        # kept for drawing pages, not shown as files.
+        self.templates = {id_: item for id_, item in new.items()
+                          if isinstance(item, CloudTemplate)}
+        for id_ in self.templates:
+            del new[id_]
+
         self.root.children = []
         self.trash.children = []
         for item in new.values():
@@ -145,6 +155,31 @@ class Tree:
         if metadata.get('deleted'):
             return None
         return Item.from_cloud(self, entry.id, entry.hash, files, metadata)
+
+    # Page templates ------------------------------------------------------------
+
+    def templates_fingerprint(self):
+        """Changes whenever a template in the cloud changes."""
+        return sorted((t.id, t.hash) for t in self.templates.values())
+
+    async def template_definitions(self):
+        """Return {name: parsed template} for the templates in the cloud,
+        under every name a page might use for them: the item's ID, its name
+        in the cloud, and the name inside the template."""
+        result = {}
+        for item in list(self.templates.values()):
+            parsed = self._template_cache.get(item.hash)
+            if parsed is None:
+                try:
+                    parsed = await item.definition()
+                except (ApiError, ValueError) as error:
+                    log.warning(f'Could not load template {item.name!r}: {error}')
+                    continue
+                self._template_cache[item.hash] = parsed
+            for key in (item.id, item.name, parsed.get('name')):
+                if key:
+                    result.setdefault(key, parsed)
+        return result
 
     # Writing ----------------------------------------------------------------
 
@@ -242,8 +277,8 @@ class Item:
             return Document(tree, id_, hash_, files, metadata)
         if type_ == FOLDER:
             return Folder(tree, id_, hash_, files, metadata)
-        if type_ == 'TemplateType':
-            log.debug(f'Skipping custom template {id_}')
+        if type_ == TEMPLATE:
+            return CloudTemplate(tree, id_, hash_, files, metadata)
         else:
             log.warning(f'Skipping {id_} of unknown type {type_!r}')
         return None
@@ -519,9 +554,10 @@ class Document(Item):
             progress = render_kw['progress_cb']
 
             alpha = render_kw.get('template_alpha', 0.3)
+            cloud_templates = await (await self._tree_()).template_definitions()
 
             def render_func():
-                return v6.render(self.id, contents, progress, alpha)
+                return v6.render(self.id, contents, progress, alpha, cloud_templates)
 
             try:
                 output = await trio.to_thread.run_sync(render_func)
@@ -547,9 +583,10 @@ class Document(Item):
             log.info(f'rmrl could not render {self} ({error}); trying again')
             progress = render_kw['progress_cb']
             try:
+                cloud_templates = await (await self._tree_()).template_definitions()
                 output = await trio.to_thread.run_sync(
                     lambda: v6.render(self.id, contents, progress,
-                                      render_kw.get('template_alpha', 0.3)))
+                                      render_kw.get('template_alpha', 0.3), cloud_templates))
             except Exception as error2:
                 raise RenderError(f'Failed to render {self}: {error2}') from error2
         if not isinstance(output, io.BytesIO):
@@ -589,6 +626,20 @@ def read_raw_document(data: bytes):
         files[name] = zf.read(name)
     files[None] = doc_id
     return files
+
+
+class CloudTemplate(Item):
+    """A page template stored in the cloud, as a .template file."""
+
+    async def definition(self):
+        entry = next((f for f in self.files if f.id.endswith('.template')), None)
+        if entry is None:
+            raise ValueError('no .template file')
+        tree = await self._tree_()
+        data = json.loads(await tree.client.get_blob(entry.hash, entry.id, True))
+        if not isinstance(data, dict) or not isinstance(data.get('items'), list):
+            raise ValueError('not a template')
+        return data
 
 
 class MemorySource:

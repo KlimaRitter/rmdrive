@@ -290,3 +290,23 @@ def test_highlighters_on_pdf_keep_text_readable():
     pix = pymupdf.open(stream=pdf, filetype='pdf')[0].get_pixmap(dpi=72)
     i = (int(842 - 120) * 0 + 120 * pix.width + 297) * pix.n
     assert max(pix.samples[i:i + 3]) < 80   # The "text" under the highlighter is still dark
+
+
+def test_lined_heading_is_not_plain_lines(tmp_path, monkeypatch):
+    """'P Lined heading' has a short heading line, with ruled lines only below."""
+    pymupdf = pytest.importorskip('pymupdf')
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path))  # No template files
+    files = {f'{DOC}.content': json.dumps({'cPages': {'pages': [
+        {'id': 'p', 'template': {'value': 'P Lined heading'}}]}}).encode()}
+    pix = pymupdf.open(stream=render.render(DOC, files, template_alpha=1.0).getvalue(),
+                       filetype='pdf')[0].get_pixmap(dpi=226)
+
+    def dark(x, y):
+        return pix.samples[(y * pix.width + x) * pix.n] < 200
+
+    def row_has_line(y, x):
+        return any(dark(x, yy) for yy in (y - 1, y, y + 1))
+
+    assert row_has_line(187, 700) and not row_has_line(187, 100)  # Short heading line
+    assert row_has_line(287, 100) and row_has_line(287, 700)      # Full ruled lines
+    assert not row_has_line(177, 700)  # Not the plain "Lines medium" layout

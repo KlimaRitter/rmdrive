@@ -264,13 +264,16 @@ create it with the defaults. Among them:
 
 ## Known limitations
 
-- **Page templates:** lined, grid, dotted and checklist pages are drawn as
-  simple patterns. reMarkable's own template artwork, such as calendars, lives
-  on the tablet rather than in the cloud. To use it, copy the folder
-  `/usr/share/remarkable/templates` from the tablet (over SSH or USB) to
-  `~/.local/share/rmfuse/templates`. Other templates are left blank. The
-  `template_alpha` setting in the config file controls how strongly
-  templates show, and 0 hides them.
+- **Page templates:** RMfuse draws lined, grid, dotted, margin and
+  checklist pages with the same spacing as the tablet. reMarkable's template
+  files live on the tablet, not in the cloud, and can't be included with
+  RMfuse. To have every template drawn exactly as on the tablet, including
+  planners, storyboards and music sheets, copy the folder
+  `/usr/share/remarkable/templates` from the tablet (over SSH: Settings → Help
+  → Copyrights and licenses shows the address and password) to
+  `~/.local/share/rmfuse/templates`. Both the current `.template` files and
+  older `.svg`/`.png` ones work. The `template_alpha` setting controls how
+  strongly templates show, and 0 hides them.
 - **File sizes are estimates** in `annot` mode until a document has been
   opened once. A few programs are confused by this; opening the file a second
   time usually helps. For the same reason, reading past the end of a file can
