@@ -137,7 +137,7 @@ class Actions:
                  get_autostart=None, set_autostart=None, logout=None,
                  get_update=None, install_update=None, folder=None, get_backups=None, set_backups=None,
                  backup_folder=None, open_backup_folder=None, backup_status=None,
-                 change_backup_folder=None, open_welcome=None, open_welcome_dialogs=None):
+                 change_backup_folder=None, open_welcome=None):
         self.open_folder = open_folder     # called with an activation token or None
         self.folder = folder               # the mount point, to show via FileManager1
         self.set_mode = set_mode
@@ -156,7 +156,6 @@ class Actions:
         self.backup_status = backup_status  # () -> (progress text or None, last time or None)
         self.change_backup_folder = change_backup_folder
         self.open_welcome = open_welcome                  # async, called with a token or None
-        self.open_welcome_dialogs = open_welcome_dialogs  # async
 
 
 class Desktop:
@@ -362,8 +361,6 @@ class Desktop:
         top.append(30)
         if self.actions.open_welcome:
             top.append(14)
-        if self.actions.open_welcome_dialogs:
-            top.append(15)
         top += [8, 9]
         settings = [31] + [40 + i for i in range(len(MODES))] + [32, 7]
         if self.actions.logout:
@@ -400,7 +397,6 @@ class Desktop:
             52: (entry('Change folder…', 'document-edit-symbolic'), []),
             10: (entry('Log out…', 'system-log-out-symbolic'), []),
             14: (entry('Welcome & setup…', 'help-about-symbolic'), []),
-            15: (entry('Welcome & setup (dialogs)…', 'help-about-symbolic'), []),
             8: (separator, []),
             9: (entry('Quit and unmount', 'media-eject-symbolic'), []),
         }
@@ -471,9 +467,6 @@ class Desktop:
             await self._open_folder()
         elif item_id == 14 and actions.open_welcome:
             self._nursery.start_soon(actions.open_welcome, self._take_token())
-            return
-        elif item_id == 15 and actions.open_welcome_dialogs:
-            self._nursery.start_soon(actions.open_welcome_dialogs)
             return
         elif item_id == 52 and self.actions.change_backup_folder:
             self._nursery.start_soon(self.actions.change_backup_folder)

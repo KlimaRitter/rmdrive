@@ -1230,21 +1230,6 @@ async def run_pyfuse3(fs, options):
             return
         open_folder(url, token)
 
-    async def open_welcome_dialogs():
-        from . import welcome_dialogs
-        from .cloud.api import choose_folder
-        if not welcome_dialogs.available():
-            status.notify('RMfuse', 'The setup dialogs need zenity; showing the page instead.')
-            await open_welcome()
-            return
-        changes, open_after = await trio.to_thread.run_sync(
-            welcome_dialogs.ask, preferences.current(), choose_folder)
-        try:
-            await preferences.apply(changes)
-        except (ValueError, OSError, RuntimeError) as error:
-            status.notify('RMfuse', f'Could not save the settings: {error}', urgent=True)
-        if open_after:
-            open_folder(options.mountpoint)
     if options.tray or options.notifications:
         try:
             from .desktop import Actions, Desktop
@@ -1294,8 +1279,7 @@ async def run_pyfuse3(fs, options):
                               change_backup_folder=change_backup_folder,
                               open_backup_folder=lambda token=None: open_folder(
                                   str(backup_folder()), token),
-                              open_welcome=open_welcome,
-                              open_welcome_dialogs=open_welcome_dialogs)
+                              open_welcome=open_welcome)
             desktop = Desktop(actions, tray=options.tray,
                               notifications=options.notifications)
 

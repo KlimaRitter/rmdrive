@@ -2,9 +2,9 @@
 
 """The settings offered in the welcome and setup screens.
 
-Both the welcome page (in the browser) and the welcome dialogs read and
-change settings through `Preferences`, which saves them in config.ini and
-applies them to the running RMfuse straight away.
+The welcome page (in the browser) reads and changes settings through
+`Preferences`, which saves them in config.ini and applies them to the
+running RMfuse straight away.
 """
 
 import logging

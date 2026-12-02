@@ -1,17 +1,12 @@
-"""The welcome page (served on 127.0.0.1), the welcome dialogs, and the
-settings they change."""
+"""The welcome page (served on 127.0.0.1) and the settings it changes."""
 
-import json
-import os
-import stat
-import sys
 
 import httpx
 import pytest
 import trio
 import trio.testing
 
-from rmfuse import config, preferences, welcome, welcome_dialogs
+from rmfuse import config, preferences, welcome
 
 
 class FakePreferences:
@@ -167,75 +162,3 @@ def test_preferences_save_and_apply(config_file, tmp_path):
         trio.run(prefs.apply, {'backup_folder': 'not/absolute'})
     trio.run(prefs.apply, {'refresh_seconds': 0})
     assert preferences.refresh_seconds() is None
-
-
-# Dialogs --------------------------------------------------------------------
-
-FAKE_ZENITY = r'''#!{python}
-import json, os, sys
-log = os.environ['ZENITY_LOG']
-answers = json.loads(os.environ['ZENITY_ANSWERS'])
-with open(log, 'a') as f:
-    f.write(json.dumps(sys.argv[1:]) + '\n')
-n = sum(1 for _ in open(log)) - 1
-code, out = answers[n] if n < len(answers) else (1, '')
-print(out)
-sys.exit(code)
-'''
-
-
-@pytest.fixture
-def zenity(tmp_path, monkeypatch):
-    bindir = tmp_path / 'bin'
-    bindir.mkdir()
-    script = bindir / 'zenity'
-    script.write_text(FAKE_ZENITY.replace('{python}', sys.executable))
-    script.chmod(script.stat().st_mode | stat.S_IEXEC)
-    monkeypatch.setenv('PATH', f'{bindir}{os.pathsep}{os.environ["PATH"]}')
-    log = tmp_path / 'zenity.log'
-    monkeypatch.setenv('ZENITY_LOG', str(log))
-
-    def run(answers, choose=None):
-        monkeypatch.setenv('ZENITY_ANSWERS', json.dumps(answers))
-        if log.exists():
-            log.unlink()
-        result = welcome_dialogs.ask(FakePreferences().current(), choose)
-        calls = [json.loads(line) for line in log.read_text().splitlines()]
-        return result, calls
-    return run
-
-
-def test_dialogs_all_steps(zenity):
-    assert welcome_dialogs.available()
-    (changes, open_after), calls = zenity([
-        (0, ''),                              # Welcome: Next
-        (0, 'raw'),                           # Mode
-        (0, ''),                              # Keep backups
-        (1, 'Choose another…'),               # Choose another folder
-        (0, 'No|Every 5 minutes|No'),         # Starting and syncing
-        (0, ''),                              # Open the folder
-    ], choose=lambda title, start: '/media/usb/backup')
-    assert changes == {'mode': 'raw', 'backup_auto': True, 'backup_folder': '/media/usb/backup',
-                       'autostart': False, 'refresh_seconds': 300, 'check_updates': False}
-    assert open_after is True
-    assert len(calls) == 6
-    assert '--radiolist' in calls[1] and 'TRUE' in calls[1]          # Current mode preselected
-    assert '.zip' in calls[2][-1]                                     # Backups are explained
-    assert '--combo-values=No|Yes' in calls[4]                       # Current answer first
-
-
-def test_dialogs_stop_when_closed(zenity):
-    (changes, open_after), calls = zenity([(1, '')])
-    assert (changes, open_after) == ({}, False) and len(calls) == 1
-    (changes, open_after), calls = zenity([(0, ''), (0, 'orig'), (1, '')])
-    # "No backups" turns them off, then the next step was closed
-    assert changes == {'mode': 'orig', 'backup_auto': False}
-    assert not open_after
-
-
-def test_dialogs_escape_markup(zenity, monkeypatch):
-    prefs = FakePreferences()
-    prefs.settings['mountpoint'] = '/home/<b>&me'
-    monkeypatch.setattr(FakePreferences, 'current', lambda self: prefs.settings)
-    _, calls = zenity([(0, ''), (1, '')])
-    assert '/home/&lt;b&gt;&amp;me' in calls[0][-1]

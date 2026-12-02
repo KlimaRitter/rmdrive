@@ -100,11 +100,8 @@ def make_actions(log):
     async def open_welcome(token=None):
         log.append(f'welcome {token}')
 
-    async def open_welcome_dialogs():
-        log.append('welcome dialogs')
-
     return Actions(get_backups=lambda: backups[0], set_backups=set_backups,
-                   open_welcome=open_welcome, open_welcome_dialogs=open_welcome_dialogs,
+                   open_welcome=open_welcome,
                    open_folder=lambda token=None: log.append('open'),
                    set_mode=lambda m: (mode.__setitem__(0, m), log.append(f'mode {m}')),
                    get_mode=lambda: mode[0], refresh=refresh,
@@ -236,13 +233,12 @@ def test_tray_and_notifications(session_bus, fresh_status):
             assert find(layout, 'Automatic backups are off')
             assert log[-1] == 'backups False'
 
-            # The welcome page and dialogs
-            for label, expected in (('Welcome & setup…', 'welcome None'),
-                                    ('Welcome & setup (dialogs)…', 'welcome dialogs')):
-                await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
-                                (find(layout, label)[0], 'clicked', ('s', ''), 0))
-                await trio.sleep(0.05)
-                assert log[-1] == expected
+            # The welcome page
+            await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
+                            (find(layout, 'Welcome & setup…')[0], 'clicked', ('s', ''), 0))
+            await trio.sleep(0.05)
+            assert log[-1] == 'welcome None'
+            assert find(layout, 'Welcome & setup (dialogs)…') is None
 
             # Errors are shown and notified
             fresh_status.error('Cannot reach the reMarkable Cloud')
