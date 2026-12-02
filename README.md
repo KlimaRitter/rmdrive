@@ -50,6 +50,8 @@ Schroll's work.
 - **Handwriting from current tablet software.** Annotations made with
   reMarkable software 3.0 and later use a new file format, which RMfuse draws
   with its own renderer, built on [rmscene](https://github.com/ricklupton/rmscene).
+  The same renderer draws the older format too, so rmrl is no longer needed
+  and RMfuse runs on any current Python.
 - **Desktop integration:** a tray icon, notifications, start at login and an
   app menu entry.
 - **Better behaviour in file managers:** moving to the trash, creating folders,
@@ -114,8 +116,8 @@ It:
 1. installs FUSE 3, a C compiler, git and Python with your package manager
    (asking for your password),
 2. downloads RMfuse to `~/.local/share/rmfuse`,
-3. builds it in its own Python environment, using Python 3.11 if your system
-   Python is newer (one dependency needs 3.11 or older),
+3. builds it in its own Python environment, with your system's Python (3.10
+   or newer),
 4. puts the `rmfuse` command in `~/.local/bin`, and adds **reMarkable Cloud**
    to your app menu.
 
@@ -138,7 +140,7 @@ python3 -m venv .venv
 .venv/bin/pip install '.[pyfuse3]'
 ```
 
-Use Python 3.10 or 3.11 for the virtual environment. The `rmfuse` package on
+Use Python 3.10 or newer. The `rmfuse` package on
 PyPI and the `rmfuse` package in the AUR are the old version, which no longer
 works with the reMarkable Cloud.
 
@@ -375,8 +377,9 @@ poetry run pytest
 
 - **Robert Schroll**, author of the original RMfuse, rmcl and rmrl, and their
   contributors.
-- [rmrl](https://github.com/rschroll/rmrl) draws annotations made with older
-  tablet software.
+- [rmrl](https://github.com/rschroll/rmrl) drew annotations in earlier versions;
+  RMfuse still places old-format handwriting on PDF pages the way it worked
+  out.
 - [rmscene](https://github.com/ricklupton/rmscene) by Rick Lupton reads the
   current handwriting format. RMfuse's pen styles are adapted from
   [rmc](https://github.com/ricklupton/rmc), which took them from
