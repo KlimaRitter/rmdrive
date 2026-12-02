@@ -91,6 +91,9 @@ def make_actions(log):
     async def install_update():
         log.append('update')
 
+    async def check_updates():
+        log.append('check')
+
     backups = [True]
 
     def set_backups(on):
@@ -108,7 +111,8 @@ def make_actions(log):
                    get_mode=lambda: mode[0], refresh=refresh,
                    quit=lambda: log.append('quit'),
                    get_autostart=lambda: False, set_autostart=None, logout=logout,
-                   get_update=lambda: update[0], install_update=install_update)
+                   get_update=lambda: update[0], install_update=install_update,
+                   check_updates=check_updates)
 
 
 def find(layout, label):
@@ -194,6 +198,14 @@ def test_tray_and_notifications(session_bus, fresh_status):
             assert 'Start at login' in labels and 'Log out…' in labels
             assert find(layout, 'Metadata') is None
             assert find(layout, 'Install update') is None
+            # Without a known update, the menu offers to look for one
+            check = find(layout, 'Check for updates')
+            assert bytes(check[1]['icon-data'][1]) == \
+                (Path(desktop_mod.__file__).parent / 'icons/menu/check-update.png').read_bytes()
+            await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
+                            (check[0], 'clicked', ('s', ''), 0))
+            await trio.sleep(0.05)
+            assert log[-1] == 'check'
             assert find(layout, 'Quit and unmount')[1]['icon-name'][1] == 'media-eject-symbolic'
             assert find(layout, 'Log out…')[1]['icon-name'][1] == 'system-log-out-symbolic'
             assert find(layout, 'Start at login')[1]['icon-name'][1] == 'system-shutdown-symbolic'
@@ -214,6 +226,7 @@ def test_tray_and_notifications(session_bus, fresh_status):
                             (entry[0], 'clicked', ('s', ''), 0))
             await trio.sleep(0.05)
             assert log[-1] == 'update'
+            assert find(layout, 'Check for updates') is None   # Install update takes its place
             update[0] = None
 
             # Backups: a submenu with what happened, a checkmark and the folder

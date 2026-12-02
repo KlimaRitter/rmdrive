@@ -50,3 +50,38 @@ def test_install_info_and_version_change(tmp_path, monkeypatch):
     assert updates.updated_since_last_run() is False   # Same version
     (tmp_path / 'rmdrive-install.json').write_text(json.dumps(dict(INFO, commit='c' * 40)))
     assert updates.updated_since_last_run() is True
+
+
+def test_check_now_reports_the_result(monkeypatch):
+    """Checking from the menu always says what came of it; the automatic
+    check only speaks up about a new update, once."""
+    pytest.importorskip('pyfuse3')
+    from rmdrive import fuse
+    from rmdrive.status import Status
+    st = Status()
+    said = []
+    st.notifiers.append(lambda title, body, urgent, sound: said.append(title))
+    monkeypatch.setattr(fuse, 'status', st)
+    monkeypatch.setattr(fuse.updates, 'install_info', lambda: {'commit': 'a', 'dir': '/x'})
+    result = [None]
+
+    async def latest(info):
+        return result[0]
+    monkeypatch.setattr(fuse.updates, 'latest', latest)
+    fuse._announced.clear()
+
+    trio.run(fuse.check_updates_now, True)
+    assert said == ['rM Drive is up to date']
+    trio.run(fuse.check_updates_now)                 # Automatic: says nothing
+    assert said == ['rM Drive is up to date']
+    result[0] = ('b' * 40, 2)
+    trio.run(fuse.check_updates_now)
+    assert said[-1] == 'An update for rM Drive is available' and st.update == ('b' * 40, 2)
+    trio.run(fuse.check_updates_now)                 # Not announced twice
+    assert len(said) == 2
+    trio.run(fuse.check_updates_now, True)           # But always when asked
+    assert len(said) == 3
+
+
+def test_first_check_is_soon():
+    assert updates.FIRST_CHECK_SECONDS <= 10
