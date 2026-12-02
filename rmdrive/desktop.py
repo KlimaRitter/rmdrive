@@ -399,7 +399,8 @@ class Desktop:
             12: (entry('Open backup folder', 'folder-open-symbolic'), []),
             52: (entry('Change folder…', 'document-edit-symbolic'), []),
             10: (entry('Log out…', 'system-log-out-symbolic'), []),
-            14: (entry('Welcome & setup', 'help-browser-symbolic'), []),
+            # Our own open book: icon themes draw "help" icons very differently
+            14: (entry('Welcome & setup', 'help-browser-symbolic', image='welcome'), []),
             16: (entry('About rMdrive', 'help-about-symbolic'), []),
             8: (separator, []),
             9: (entry('Quit and unmount', 'media-eject-symbolic'), []),

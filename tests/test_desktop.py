@@ -239,7 +239,9 @@ def test_tray_and_notifications(session_bus, fresh_status):
                             (find(layout, 'Welcome & setup')[0], 'clicked', ('s', ''), 0))
             await trio.sleep(0.05)
             assert log[-1] == 'welcome None'
-            assert find(layout, 'Welcome & setup')[1]['icon-name'][1] == 'help-browser-symbolic'
+            welcome = find(layout, 'Welcome & setup')[1]
+            assert bytes(welcome['icon-data'][1]) == \
+                (Path(desktop_mod.__file__).parent / 'icons/menu/welcome.png').read_bytes()
             await host.call('/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu',
                             (find(layout, 'About rMdrive')[0], 'clicked', ('s', ''), 0))
             await trio.sleep(0.05)
