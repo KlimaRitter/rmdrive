@@ -10,15 +10,17 @@ dependencies = [
     "bidict (>=0.21.2)",
     "crc32c (>=2.3)",
     "httpx (>=0.24)",
-    "rmrl (>=0.2.1,<0.3)",
+    # Merges handwriting into PDFs
+    "pdfrw (>=0.4)",
     # Reads pages written by reMarkable software 3.0 and later
     "rmscene (>=0.7)",
-    # Older reportlab releases, allowed by rmrl, do not build on current Python
-    "reportlab (>=3.6.13,<4)",
+    # Draws handwriting and page templates
+    "reportlab (>=4)",
+    # Draws page templates stored as SVG
+    "svglib (>=1.5)",
     "trio (>=0.22)",
     # Tray icon and notifications, over D-Bus
     "jeepney (>=0.8)",
-    # rmrl requires xdg < 6
     "xdg (>=5.0.1,<6)",
 ]
 

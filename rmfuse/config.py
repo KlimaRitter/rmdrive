@@ -4,19 +4,10 @@
 import ast
 from configparser import ConfigParser
 import enum
-import inspect
 import logging
 import sys
 
 from xdg import xdg_config_home
-
-import warnings
-
-from . import compat  # noqa: F401  (must precede rmrl)
-with warnings.catch_warnings():
-    # rmrl's dependency pdfrw has old-style string escapes
-    warnings.simplefilter('ignore', SyntaxWarning)
-    from rmrl import render
 
 log = logging.getLogger(__name__)
 CONFIG_FILE = xdg_config_home() / 'rmfuse' / 'config.ini'
@@ -30,11 +21,6 @@ class FSMode(enum.Enum):
     def __str__(self):
         return self.name
 
-def _get_render_defaults():
-    defaults = inspect.getfullargspec(render).kwonlydefaults
-    del defaults['progress_cb']
-    return defaults
-
 def get_literal(type_):
     def func(config, key):
         return type_(ast.literal_eval(config.get(key).strip()))
@@ -47,7 +33,10 @@ DEFAULTS = {
         # How often to check the cloud for changes
         'refresh_seconds': 60,
     },
-    'render': _get_render_defaults(),
+    'render': {
+        # How strongly page templates show (0 hides them)
+        'template_alpha': 0.3,
+    },
     'cache': {
         # Space for prepared documents kept on disk; 0 turns this off
         'documents_mb': 1024,

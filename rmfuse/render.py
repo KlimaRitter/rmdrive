@@ -79,7 +79,6 @@ def renderer_fingerprint():
     global _FINGERPRINT
     if _FINGERPRINT is None:
         import hashlib
-        from importlib import metadata
         from pathlib import Path
         h = hashlib.sha256()
         here = Path(__file__).parent
@@ -88,10 +87,6 @@ def renderer_fingerprint():
                 h.update((here / name).read_bytes())
             except OSError:
                 h.update(name.encode())
-        try:
-            h.update(metadata.version('rmrl').encode())
-        except metadata.PackageNotFoundError:
-            pass
         _FINGERPRINT = h.hexdigest()[:16]
     return _FINGERPRINT
 
@@ -201,6 +196,10 @@ def _read_old(data: bytes) -> PageContent:
                     offset += 24
                     points.append(Point(x - SCREEN_WIDTH / 2, y, speed * 4,
                                         255 * tilt / (2 * math.pi), width * 4, pressure * 255))
+                if pen in HIGHLIGHTER and color not in (3, 4, 5):
+                    # Old highlighters were yellow; later ones could be
+                    # yellow, green or pink (3, 4, 5)
+                    color = 9
                 strokes.append(Stroke(pen, color, thickness, points))
     except struct.error:
         raise RenderError('Page data is truncated')
@@ -391,12 +390,17 @@ def _draw_strokes(c, strokes, on_pdf=None):
 
 
 def _draw_page(c, content: PageContent, page_w, page_h, scale, template=None,
-               template_alpha=0.3, on_pdf=False, cloud_templates=None):
+               template_alpha=0.3, on_pdf=False, cloud_templates=None, transform=None):
     """Draw `content` on a reportlab canvas page of page_w x page_h points,
-    where `scale` is points per screen pixel, over page template `template`."""
+    where `scale` is points per screen pixel, over page template `template`.
+    `transform` replaces the usual placement (top centre, x to the right and
+    y down) with another mapping of screen coordinates to the page."""
     c.saveState()
-    c.translate(page_w / 2, page_h)
-    c.scale(scale, -scale)
+    if transform:
+        c.transform(*transform)
+    else:
+        c.translate(page_w / 2, page_h)
+        c.scale(scale, -scale)
     if template:
         from . import templates
         templates.draw(c, template, page_w / scale, page_h / scale, template_alpha,
@@ -440,6 +444,54 @@ def _draw_page(c, content: PageContent, page_w, page_h, scale, template=None,
 
 # Documents ----------------------------------------------------------------------
 
+def _page_box(page):
+    """The visible area of a PDF page: its CropBox, within its MediaBox."""
+    media = [float(v) for v in page.inheritable.MediaBox]
+    crop = page.inheritable.CropBox
+    if not crop:
+        return media
+    crop = [float(v) for v in crop]
+    return [max(media[0], crop[0]), max(media[1], crop[1]),
+            min(media[2], crop[2]), min(media[3], crop[3])]
+
+
+def old_pdf_placement(box, rotate=0):
+    """Where handwriting in the old page format (before software 3.0) lies on
+    a PDF page with visible area `box`.
+
+    The tablet showed the page as large as fitted the screen, from the top
+    left corner; wide pages were turned a quarter to the left.  The page is
+    extended to the screen's shape, to the right or bottom of the screen,
+    so no handwriting is cut off.  Returns (scale in points per screen
+    pixel, the extended box, the drawing transform for _draw_page)."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    turned = (w > h) != (rotate % 180 == 90)
+    screen_ratio = SCREEN_WIDTH / SCREEN_HEIGHT
+    if not turned:
+        if w / h <= screen_ratio:
+            s = h / SCREEN_HEIGHT
+            x1 = x0 + SCREEN_WIDTH * s          # Extra space to the right
+        else:
+            s = w / SCREEN_WIDTH
+            y0 = y1 - SCREEN_HEIGHT * s         # Extra space at the bottom
+        width = x1 - x0
+        # Screen x is measured from the centre, y down from the top
+        transform = (s, 0, 0, -s, width / 2, y1 - y0)
+    else:
+        # The screen's top is the page's right edge, its left the page's top
+        if h / w <= screen_ratio:
+            s = w / SCREEN_HEIGHT
+            y0 = y1 - SCREEN_WIDTH * s          # Screen's right: the page bottom
+        else:
+            s = h / SCREEN_WIDTH
+            x0 = x1 - SCREEN_HEIGHT * s         # Screen's bottom: the page's left
+        height = y1 - y0
+        # page x = (screen height - screen y) * s; page y = height - (screen x) * s
+        transform = (0, -s, -s, 0, SCREEN_HEIGHT * s, height - SCREEN_WIDTH / 2 * s)
+    return s, [x0, y0, x1, y1], transform
+
+
 def page_order(content: dict, has_base: bool):
     """Return a list of (page id, base PDF page index or None)."""
     pages = []
@@ -460,19 +512,15 @@ def page_order(content: dict, has_base: bool):
     return pages
 
 
-def needs_new_renderer(doc_id: str, files: Dict[str, bytes]) -> bool:
-    """Whether to use our renderer rather than rmrl.  rmrl is only used for
-    documents whose handwriting is all in the old format."""
-    pages = [data for name, data in files.items()
-             if name.startswith(f'{doc_id}/') and name.endswith('.rm')]
-    return not pages or any(is_v6(data) for data in pages)
-
-
 def render(doc_id: str, files: Dict[str, bytes], progress_cb=None,
            template_alpha=0.3, cloud_templates=None) -> io.BytesIO:
     """Render a document, given its files, as a PDF.  `template_alpha` is how
     strongly page templates show (0 hides them)."""
-    from pdfrw import PageMerge, PdfReader, PdfWriter
+    import warnings
+    with warnings.catch_warnings():
+        # pdfrw has old-style string escapes
+        warnings.simplefilter('ignore', SyntaxWarning)
+        from pdfrw import PageMerge, PdfReader, PdfWriter
     from . import templates
 
     try:
@@ -497,7 +545,7 @@ def render(doc_id: str, files: Dict[str, bytes], progress_cb=None,
     # Draw all annotations into one PDF, one page per output page
     overlay_buf = io.BytesIO()
     c = rl_canvas.Canvas(overlay_buf, pageCompression=1)
-    plan = []  # (base page index or None, overlay page index or None)
+    plan = []  # (base page index or None, overlay page index or None, new box or None)
     n_overlay = 0
     for i, (page_id, index) in enumerate(pages):
         rm = files.get(f'{doc_id}/{page_id}.rm') if page_id else None
@@ -508,16 +556,24 @@ def render(doc_id: str, files: Dict[str, bytes], progress_cb=None,
             except RenderError as error:
                 log.warning(f'Skipping annotations on page {i + 1}: {error}')
 
+        transform = new_box = None
         if index is not None and index < len(base.pages):
             if page_content is None or not (page_content.strokes or page_content.highlights
                                             or page_content.text):
-                plan.append((index, None))
+                plan.append((index, None, None))
                 continue
-            x0, y0, x1, y1 = (float(v) for v in base.pages[index].inheritable.MediaBox)
-            page_w, page_h = x1 - x0, y1 - y0
-            # Annotations are stored at the screen's resolution, whatever the
-            # size of the page, measured from the top centre of the page.
-            scale = NOTEBOOK_SCALE
+            base_page = base.pages[index]
+            if not is_v6(rm):
+                # Written before software 3.0: the page filled the screen
+                scale, new_box, transform = old_pdf_placement(
+                    _page_box(base_page), int(base_page.inheritable.Rotate or 0))
+                page_w, page_h = new_box[2] - new_box[0], new_box[3] - new_box[1]
+            else:
+                x0, y0, x1, y1 = (float(v) for v in base_page.inheritable.MediaBox)
+                page_w, page_h = x1 - x0, y1 - y0
+                # Annotations are stored at the screen's resolution, whatever
+                # the size of the page, measured from the top centre of the page.
+                scale = NOTEBOOK_SCALE
         else:
             index = None
             scale = NOTEBOOK_SCALE
@@ -534,9 +590,9 @@ def render(doc_id: str, files: Dict[str, bytes], progress_cb=None,
         if page_content is not None or template:
             _draw_page(c, page_content or PageContent([], [], []), page_w, page_h, scale,
                        template, template_alpha, on_pdf=index is not None,
-                       cloud_templates=cloud_templates)
+                       cloud_templates=cloud_templates, transform=transform)
         c.showPage()
-        plan.append((index, n_overlay))
+        plan.append((index, n_overlay, new_box))
         n_overlay += 1
         if progress_cb:
             progress_cb((i + 1) / len(pages) * 90)
@@ -548,7 +604,7 @@ def render(doc_id: str, files: Dict[str, bytes], progress_cb=None,
 
     writer = PdfWriter()
     used = set()
-    for index, ov in plan:
+    for index, ov, new_box in plan:
         if index is None:
             writer.addpage(overlay.pages[ov])
             continue
@@ -557,7 +613,16 @@ def render(doc_id: str, files: Dict[str, bytes], progress_cb=None,
             page = PdfReader(io.BytesIO(base_data)).pages[index]
         used.add(index)
         if ov is not None:
-            x0, y0 = (float(v) for v in page.inheritable.MediaBox[:2])
+            if new_box is not None:
+                # Make room for handwriting beside the page
+                from pdfrw import PdfArray
+                media = [float(v) for v in page.inheritable.MediaBox]
+                page.MediaBox = PdfArray([min(media[0], new_box[0]), min(media[1], new_box[1]),
+                                          max(media[2], new_box[2]), max(media[3], new_box[3])])
+                page.CropBox = PdfArray(new_box)
+                x0, y0 = new_box[:2]
+            else:
+                x0, y0 = (float(v) for v in page.inheritable.MediaBox[:2])
             merge = PageMerge(page)
             merge.add(overlay.pages[ov])
             merge[-1].x, merge[-1].y = x0, y0
