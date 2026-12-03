@@ -319,6 +319,15 @@ fn unmount_command(mountpoint: &std::path::Path) -> std::io::Result<std::process
     }
 }
 
+/// Detach the folder even while it is in use.
+fn unmount_command_lazy(mountpoint: &std::path::Path) -> std::io::Result<std::process::Output> {
+    let fusermount = service::which("fusermount3").or_else(|| service::which("fusermount"));
+    match fusermount {
+        Some(f) => std::process::Command::new(f).arg("-uz").arg(mountpoint).output(),
+        None => std::process::Command::new("umount").arg("-l").arg(mountpoint).output(),
+    }
+}
+
 fn logout(mountpoint: &std::path::Path) -> i32 {
     if let Err(e) = service::disable(true) {
         eprintln!("Could not stop the rM Drive service: {e}");
@@ -464,7 +473,21 @@ fn mount(rt: tokio::runtime::Runtime, tree: Arc<Tree>, mountpoint: PathBuf, mode
     if let Err(e) = unmounter.unmount() {
         log::debug!("Unmount: {e}");
     }
-    let _ = fuse_thread.join();
+    // The FUSE thread ends once the kernel lets go of the folder.  If a
+    // program still holds something open in it, that can take a long time,
+    // so don't wait for it: rM Drive must quit when asked.
+    let waited = std::time::Instant::now();
+    while !fuse_thread.is_finished() && waited.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    if fuse_thread.is_finished() {
+        let _ = fuse_thread.join();
+    } else {
+        log::warn!("{} is still in use; quitting anyway", mountpoint.display());
+        let _ = unmount_command_lazy(&mountpoint);
+        rt.shutdown_timeout(Duration::from_secs(2));
+        std::process::exit(0);
+    }
     rt.shutdown_timeout(Duration::from_secs(2));
     0
 }
