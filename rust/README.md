@@ -14,7 +14,7 @@ line, settings and files, so either can take over from the other:
     cd rust
     cargo build --release        # target/release/rmdrive
 
-    cargo build --release --no-default-features   # without the settings window
+    cargo build --release --no-default-features   # without the app window
 
 Releases are built for x86_64 and ARM64 against glibc 2.28 (with
 `cargo zigbuild`) by `.github/workflows/rust.yml`, and published from master
@@ -23,15 +23,15 @@ follows.  They link only libc and libm.
 
 Nothing is needed at run time except `fusermount3` (from the `fuse3`
 package), which every FUSE 3 system has.  No libfuse, no D-Bus or GTK
-libraries, no Python: fonts, icons and the welcome page are built in.
+libraries, no Python: fonts, icons and the app window are built in.
 
-The settings window (`rmdrive --settings`, `src/settings_window.rs` and
-`ui/settings.slint`) is drawn with [Slint](https://slint.dev), used under its
-royalty-free license (the window credits it with "Made with Slint").  Slint
+The app window (`rmdrive --app`: setup, settings and status;
+`src/app_window.rs` and `ui/app.slint`) is drawn with [Slint](https://slint.dev), used under its
+royalty-free license (the Account page credits it with "Made with Slint").  Slint
 loads X11 or Wayland, fontconfig and OpenGL only when the window opens, so
 rmdrive still runs where they are missing.  The window talks to the running
 rmdrive over the session bus (`src/ipc.rs`: `io.github.KlimaRitter.rmdrive`,
-the same JSON as the welcome page), and edits `config.ini` when it isn't
+`app::settings_json`), and edits `config.ini` when it isn't
 running.  Musl builds can't load those libraries, which is why releases are
 glibc builds.
 
@@ -44,8 +44,8 @@ glibc builds.
 | `render.py`, rmscene | `src/render/` | own v6 `.rm` parser, v3/v5 parser, pens, templates (built-in, `.template`, SVG, PNG), typed text, PDF merge with lopdf |
 | `backup.py` | `src/backup.rs` | incremental, same manifest |
 | `desktop.py` (jeepney) | `src/desktop.rs` | tray via ksni, notifications and FileManager1 via zbus |
-| `welcome.py`, `preferences.py` | `src/welcome.rs`, `src/app.rs` | same page, same API |
-| (new) | `src/settings_window.rs`, `ui/settings.slint`, `src/ipc.rs` | settings window, D-Bus interface |
+| `welcome.py`, `preferences.py` | `src/app_window.rs`, `ui/app.slint`, `src/app.rs` | the browser page became the app window |
+| (new) | `src/ipc.rs` | D-Bus interface for the app window |
 | `service.py`, `migrate.py`, `updates.py` | same names | |
 
 ## Tests

@@ -7,9 +7,7 @@ use crate::paths;
 
 pub const UNIT_NAME: &str = "rmdrive.service";
 const DESKTOP_FILE: &str = "rmdrive.desktop";
-/// The settings window's own entry; its name is the window's app id, so
-/// the desktop shows the right icon and name for the window.
-const SETTINGS_DESKTOP_FILE: &str = "rmdrive-settings.desktop";
+
 const ICON: &[u8] = include_bytes!("../../rmdrive/icons/rmdrive.svg");
 
 pub fn unit_path() -> PathBuf {
@@ -142,57 +140,46 @@ const KEYWORDS_DE: &[&str] = &[
 ];
 
 pub fn desktop_entry_text() -> String {
+    let cmd = rmdrive_command();
+    // With the app window, the entry opens it (and it starts rM Drive);
+    // "Open folder" goes straight to the files
+    let (exec, extra) = if cfg!(feature = "gui") {
+        (
+            format!("{cmd} --app"),
+            format!(
+                "Actions=open-folder;
+
+[Desktop Action open-folder]
+Name=Open reMarkable folder
+Name[de]=reMarkable-Ordner öffnen
+Exec={cmd} --launch
+"
+            ),
+        )
+    } else {
+        (format!("{cmd} --launch"), String::new())
+    };
     format!(
         "[Desktop Entry]
 Type=Application
 Name=rM Drive
 GenericName=reMarkable Cloud
 GenericName[de]=reMarkable-Cloud
-Comment=Open the files in your reMarkable Cloud as a folder
-Comment[de]=Die Dateien deiner reMarkable-Cloud als Ordner öffnen
-Exec={} --launch
+Comment=Your reMarkable Cloud as a folder: setup, settings and backups
+Comment[de]=Deine reMarkable-Cloud als Ordner: Einrichtung, Einstellungen und Sicherungen
+Exec={exec}
 Icon=rmdrive
 Terminal=false
 Categories=Utility;FileTools;
 Keywords={};
 Keywords[de]={};
-StartupNotify=false
+StartupNotify={}
+StartupWMClass=rmdrive
 X-GNOME-UsesNotifications=true
-{}",
-        rmdrive_command(),
+{extra}",
         KEYWORDS.join(";"),
         KEYWORDS_DE.join(";"),
-        if cfg!(feature = "gui") {
-            format!("Actions=settings;\n\n[Desktop Action settings]\nName=Settings\nName[de]=Einstellungen\nExec={} --settings\n", rmdrive_command())
-        } else {
-            String::new()
-        }
-    )
-}
-
-pub fn settings_entry_path() -> PathBuf {
-    paths::data_home()
-        .join("applications")
-        .join(SETTINGS_DESKTOP_FILE)
-}
-
-pub fn settings_entry_text() -> String {
-    format!(
-        "[Desktop Entry]
-Type=Application
-Name=rM Drive Settings
-Name[de]=rM Drive Einstellungen
-Comment=Change how rM Drive shows, syncs and backs up your reMarkable files
-Comment[de]=Einstellen, wie rM Drive deine reMarkable-Dateien zeigt, synchronisiert und sichert
-Exec={} --settings
-Icon=rmdrive
-Terminal=false
-Categories=Settings;Utility;
-Keywords=remarkable;rmdrive;rm drive;settings;preferences;backup;sync;
-Keywords[de]=remarkable;rmdrive;rm drive;Einstellungen;Sicherung;Backup;Synchronisieren;
-StartupNotify=true
-",
-        rmdrive_command()
+        cfg!(feature = "gui"),
     )
 }
 
@@ -212,15 +199,12 @@ pub fn install_menu_entry() -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(icon.parent().unwrap())?;
     std::fs::write(&icon, ICON)?;
     std::fs::write(&entry, desktop_entry_text())?;
-    if cfg!(feature = "gui") {
-        std::fs::write(settings_entry_path(), settings_entry_text())?;
-    }
     refresh_menus();
     Ok(entry)
 }
 
 pub fn remove_menu_entry() {
-    for p in [desktop_entry_path(), settings_entry_path(), icon_path()] {
+    for p in [desktop_entry_path(), icon_path()] {
         let _ = std::fs::remove_file(p);
     }
     refresh_menus();

@@ -1,6 +1,6 @@
 //! The running rM Drive on the session bus, so the settings window (a
 //! separate process) can read and change its settings and start things.
-//! Settings travel as the same JSON the welcome page uses.
+//! Settings travel as JSON (see app::settings_json).
 
 use std::sync::Arc;
 

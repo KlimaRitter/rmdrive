@@ -7,19 +7,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use ksni::menu::{CheckmarkItem, RadioGroup, RadioItem, StandardItem, SubMenu};
+use ksni::menu::{CheckmarkItem, StandardItem, SubMenu};
 use ksni::{MenuItem, TrayMethods};
 use tokio::sync::{mpsc, Notify};
 use zbus::zvariant::Value as ZValue;
 
 use crate::app::App;
-use crate::config::Mode;
 use crate::status::{ago, status, Notification, State};
 
-/// The ways of showing documents offered in the menu (the metadata mode is
-/// only reachable through the .mode file)
-const MODES: [(Mode, &str); 3] =
-    [(Mode::Annot, "PDF with handwriting"), (Mode::Orig, "Original files"), (Mode::Raw, "reMarkable files (.zip)")];
 
 const SYMBOLIC: &[(&str, &[u8])] = &[
     ("rmdrive-starting-symbolic.svg", include_bytes!("../../rmdrive/icons/rmdrive-starting-symbolic.svg")),
@@ -36,7 +31,6 @@ fn menu_icon(name: &str) -> Vec<u8> {
         "status-error" => include_bytes!("../../rmdrive/icons/menu/status-error.png").to_vec(),
         "update" => include_bytes!("../../rmdrive/icons/menu/update.png").to_vec(),
         "check-update" => include_bytes!("../../rmdrive/icons/menu/check-update.png").to_vec(),
-        "welcome" => include_bytes!("../../rmdrive/icons/menu/welcome.png").to_vec(),
         _ => Vec::new(),
     }
 }
@@ -267,70 +261,7 @@ impl ksni::Tray for RmTray {
             }
             .into(),
         );
-        let current = self.app.fs.mode();
-        let mut settings: Vec<MenuItem<Self>> = Vec::new();
-        #[cfg(feature = "gui")]
-        {
-            settings.push(item(
-                "All settings…",
-                "preferences-system-symbolic",
-                |_| crate::settings_window::open(token().as_deref()),
-            ));
-            settings.push(MenuItem::Separator);
-        }
-        settings.push(line("Show documents as", None));
-        settings.push(
-            RadioGroup {
-                selected: MODES.iter().position(|(m, _)| *m == current).unwrap_or(usize::MAX),
-                select: Box::new(|t: &mut RmTray, i| t.app.set_mode(MODES[i].0)),
-                options: MODES.iter().map(|(_, l)| RadioItem { label: (*l).into(), ..Default::default() }).collect(),
-            }
-            .into(),
-        );
-        settings.push(MenuItem::Separator);
-        settings.push(
-            CheckmarkItem {
-                label: "Start at login".into(),
-                icon_name: "system-shutdown-symbolic".into(),
-                checked: crate::service::is_enabled(),
-                activate: Box::new(|t: &mut RmTray| {
-                    let app = t.app.clone();
-                    tokio::task::spawn_blocking(move || {
-                        let enable = !crate::service::is_enabled();
-                        match app.set_autostart(enable) {
-                            Ok(()) => status().notify(
-                                "rM Drive",
-                                if enable { "Will start at login" } else { "Will no longer start at login" },
-                            ),
-                            Err(e) => status().notify_keyed(
-                                "rM Drive",
-                                &format!("Could not change autostart: {e}"),
-                                true,
-                                None,
-                                None,
-                            ),
-                        }
-                        status().changed();
-                    });
-                }),
-                ..Default::default()
-            }
-            .into(),
-        );
-        settings.push(item("Log out…", "system-log-out-symbolic", |t| t.run_task(|app| async move { app.logout().await })));
-        menu.push(
-            SubMenu {
-                label: "Settings".into(),
-                icon_name: "emblem-system-symbolic".into(),
-                submenu: settings,
-                ..Default::default()
-            }
-            .into(),
-        );
-        menu.push(image_item("Welcome & setup", "welcome", |t| {
-            let tok = token();
-            t.run_task(|app| async move { open_welcome(app, tok).await })
-        }));
+        menu.push(item("Settings…", "emblem-system-symbolic", |_| open_app(token())));
         menu.push(item("About rM Drive", "help-about-symbolic", |_| {
             crate::dialogs::open_path(crate::app::PROJECT_URL, token().as_deref())
         }));
@@ -340,13 +271,15 @@ impl ksni::Tray for RmTray {
     }
 }
 
-pub async fn open_welcome(app: Arc<App>, token: Option<String>) {
-    match app.welcome.start(app.clone()).await {
-        Ok(url) => {
-            log::info!("Welcome page at {url}");
-            crate::dialogs::open_path(&url, token.as_deref())
-        }
-        Err(e) => status().notify_keyed("rM Drive", &format!("Could not show the welcome page: {e}"), true, None, None),
+/// Open the app window (setup and settings), or, in a build without it,
+/// say where the settings are.
+pub fn open_app(token: Option<String>) {
+    #[cfg(feature = "gui")]
+    crate::app_window::open(token.as_deref());
+    #[cfg(not(feature = "gui"))]
+    {
+        let _ = token;
+        log::warn!("This rmdrive has no app window; the settings are in {}", crate::paths::config_file().display());
     }
 }
 

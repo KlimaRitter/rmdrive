@@ -54,12 +54,12 @@ Start **rM Drive** from your app menu, or run:
 rmdrive ~/reMarkable
 ```
 
-The first time, rM Drive asks for a one-time code from
-<https://my.remarkable.com/device/desktop/connect> and opens a short setup
-page. Your documents then appear in `~/reMarkable`. Everything else is in the
-tray menu: sync now, settings, backups, start at login, updates and quit.
-`rmdrive --settings` (or **rM Drive Settings** in the app menu) opens the
-settings window.
+Open **rM Drive** from the app menu. The first time, it walks you through a
+short setup, including a one-time code from
+<https://my.remarkable.com/device/desktop/connect>. Your documents then appear
+in `~/reMarkable`. The same app holds everything else: status, how documents
+look, backups, start at login, updates and your account. The tray icon opens
+the folder, syncs, and opens the app with **Settings…**.
 
 Useful commands:
 
@@ -143,9 +143,9 @@ works as another name for `rmdrive`.
   adapted from [rmc](https://github.com/ricklupton/rmc), which took them from
   [maxio](https://github.com/lschwetlick/maxio).
 - Typed text is set in [EB Garamond](https://github.com/octaviopardo/EBGaramond12)
-  and [Noto Sans](https://notofonts.github.io/), and the welcome page in
-  [Source Serif 4](https://github.com/adobe-fonts/source-serif), all under the
-  SIL Open Font License; their licences are next to the fonts.
+  and [Noto Sans](https://notofonts.github.io/), under the SIL Open Font
+  License; their licences are next to the fonts. The app window is made with
+  [Slint](https://slint.dev), under its royalty-free license.
 - [fuser](https://github.com/cberner/fuser), [lopdf](https://github.com/J-F-Liu/lopdf),
   [resvg](https://github.com/linebender/resvg), [ksni](https://github.com/iovxw/ksni)
   and [zbus](https://github.com/dbus2/zbus) provide the filesystem, PDF

@@ -5,6 +5,8 @@
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 mod app;
+#[cfg(feature = "gui")]
+mod app_window;
 mod backup;
 mod cloud;
 mod config;
@@ -17,11 +19,8 @@ mod paths;
 mod render;
 mod rendercache;
 mod service;
-#[cfg(feature = "gui")]
-mod settings_window;
 mod status;
 mod updates;
-mod welcome;
 
 use std::collections::HashMap;
 use std::io::{BufRead, IsTerminal, Write};
@@ -75,12 +74,13 @@ struct Options {
     /// downloaded again
     #[arg(long, num_args = 0..=1, default_missing_value = "", value_name = "FOLDER")]
     backup: Option<String>,
-    /// Open the folder, mounting it first if needed (used by the app menu entry)
+    /// Open the folder, mounting it first if needed (the app menu entry's "Open reMarkable folder")
     #[arg(long)]
     launch: bool,
-    /// Open the settings window
-    #[arg(long)]
-    settings: bool,
+    /// Open the rM Drive app: setup, settings and status (starts rM Drive
+    /// too, if needed)
+    #[arg(long, alias = "settings")]
+    app: bool,
     /// Render a raw document zip to a PDF (for testing the renderer)
     #[arg(long, hide = true, num_args = 2, value_names = ["ZIP", "PDF"])]
     render_zip: Option<Vec<String>>,
@@ -97,8 +97,8 @@ fn real_main() -> i32 {
         1 => "info",
         _ => "debug",
     };
-    // The settings window's libraries warn about things the user can't change
-    let level = if options.settings && options.verbose == 0 {
+    // The app window's libraries warn about things the user can't change
+    let level = if options.app && options.verbose == 0 {
         "rmdrive=warn,error"
     } else {
         level
@@ -108,13 +108,13 @@ fn real_main() -> i32 {
         return render_zip(&args[0], &args[1]);
     }
     migrate::migrate(); // From RMfuse, the former name; only acts once
-    if options.settings {
+    if options.app {
         #[cfg(feature = "gui")]
-        return settings_window::run();
+        return app_window::run();
         #[cfg(not(feature = "gui"))]
         {
             eprintln!(
-                "This rmdrive was built without the settings window; the settings are in {}",
+                "This rmdrive was built without its app window; the settings are in {}",
                 paths::config_file().display()
             );
             return 1;
@@ -161,6 +161,17 @@ fn real_main() -> i32 {
     if options.backup.is_none() && paths::is_mount(&mountpoint) {
         log::error!("{} is a mount point already", mountpoint.display());
         return libc::EEXIST;
+    }
+    // Without a login, started from the desktop: the app window asks for
+    // the one-time code, and starts rM Drive once it has it
+    #[cfg(feature = "gui")]
+    if options.backup.is_none()
+        && !client.has_device_token()
+        && !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal())
+        && (std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some())
+    {
+        log::info!("Not logged in; opening the app to connect");
+        return app_window::run();
     }
     // Ask for a one-time code, if needed
     if let Err(e) = rt.block_on(prompt_register_device(&client)) {
@@ -444,13 +455,12 @@ fn mount(rt: tokio::runtime::Runtime, tree: Arc<Tree>, mountpoint: PathBuf, mode
                 }
                 let has_display = std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
                 if let (Some(desktop), true, true) = (desktop, tray, has_display) {
-                    // Without a tray icon the page is the only way to the
+                    // Without a tray icon the app window is the way to the
                     // settings, so it opens at every start; with one, only
                     // the first time.
                     let first = app::first_run();
                     if first || !desktop.tray_available().await {
-                        app::mark_shown();
-                        desktop::open_welcome(app.clone(), None).await;
+                        desktop::open_app(None);
                     }
                 }
             });
