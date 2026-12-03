@@ -7,7 +7,7 @@ import enum
 import logging
 import sys
 
-from xdg import xdg_config_home
+from .xdgdirs import xdg_config_home
 
 log = logging.getLogger(__name__)
 CONFIG_FILE = xdg_config_home() / 'rmdrive' / 'config.ini'

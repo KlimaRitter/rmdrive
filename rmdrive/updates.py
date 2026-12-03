@@ -106,7 +106,7 @@ def start_update():
 
 
 def last_seen_file():
-    from xdg import xdg_cache_home
+    from .xdgdirs import xdg_cache_home
     return xdg_cache_home() / 'rmdrive' / 'last-version'
 
 

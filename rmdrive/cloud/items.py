@@ -26,7 +26,6 @@ DOCUMENT = 'DocumentType'
 TEMPLATE = 'TemplateType'
 FOLDER = 'CollectionType'
 MAX_COMMIT_ATTEMPTS = 5
-RM_HEADER = b'reMarkable .lines file, version='
 REFRESH_RETRY_DELAY = datetime.timedelta(seconds=15)
 
 
@@ -194,7 +193,7 @@ class Tree:
             # text, rather than of their entries, try that instead.
             if error.response is None or error.response.status_code != 400:
                 raise
-            log.debug(f'Index upload rejected; retrying with content hash')
+            log.debug('Index upload rejected; retrying with content hash')
             hash_ = blob_hash(data)
             await self.client.put_blob(hash_, data, filename)
         return hash_

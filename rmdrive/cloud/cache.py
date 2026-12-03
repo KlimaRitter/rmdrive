@@ -12,7 +12,7 @@ import logging
 import os
 import sqlite3
 
-from xdg import xdg_cache_home
+from ..xdgdirs import xdg_cache_home
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ def _get_conn():
     path = cache_file()
     if path != ':memory:':
         os.makedirs(os.path.dirname(path), exist_ok=True)
-    # FUSE operations may run in different threads under llfuse
+    # Rendering and backups use the cache from worker threads
     _conn = sqlite3.connect(path, check_same_thread=False)
     _conn.execute('CREATE TABLE IF NOT EXISTS blobs (hash TEXT PRIMARY KEY, data BLOB)')
     _conn.execute('''CREATE TABLE IF NOT EXISTS properties

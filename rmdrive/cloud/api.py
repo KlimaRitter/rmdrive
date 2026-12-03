@@ -81,7 +81,6 @@ class Client:
         self._http_token = None
         self._limiter = None
         self._limiter_token = None
-        self.root_lock = trio.Lock()
         # Name of the root index blob, as the server knows it
         self.root_filename = ROOT_INDEX_NAMES[0]
 
@@ -94,7 +93,7 @@ class Client:
             return None
 
     def http(self):
-        # Under llfuse, every FUSE operation is run in its own trio event
+        # Command-line tasks (login, backups) each run their own trio event
         # loop.  Network connections cannot be shared between loops, so we
         # keep one HTTP client per loop.
         token = self._current_token()

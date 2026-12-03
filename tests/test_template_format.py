@@ -1,11 +1,9 @@
 """Tests of the reader for the tablet's .template format, using small
 templates written for these tests."""
 
-import io
 import json
 
 import pytest
-from reportlab.pdfgen import canvas
 
 from rmdrive import template_format as tf
 
@@ -40,7 +38,6 @@ class RecordingCanvas:
         self._path = None
 
     def beginPath(self):
-        rec = self
 
         class Path:
             def __init__(self):

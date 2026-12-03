@@ -7,7 +7,6 @@ license = "MIT"
 readme = "README.md"
 requires-python = ">=3.10,<4"
 dependencies = [
-    "bidict (>=0.21.2)",
     "crc32c (>=2.3)",
     "httpx (>=0.24)",
     # Merges handwriting into PDFs
@@ -21,13 +20,14 @@ dependencies = [
     "trio (>=0.22)",
     # Tray icon and notifications, over D-Bus
     "jeepney (>=0.8)",
-    "xdg (>=5.0.1,<6)",
+    # The filesystem itself (FUSE 3)
+    "pyfuse3 (>=3.2.0)",
 ]
 
 [project.optional-dependencies]
-# Need one of the following
+# Kept so that older installers asking for rmdrive[pyfuse3] still work;
+# pyfuse3 is now a regular dependency.
 pyfuse3 = ["pyfuse3 (>=3.2.0)"]
-llfuse = ["llfuse (>=1.4.1)"]
 
 [project.urls]
 repository = "https://github.com/KlimaRitter/rmdrive"

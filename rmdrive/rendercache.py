@@ -17,7 +17,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from xdg import xdg_cache_home
+from .xdgdirs import xdg_cache_home
 
 log = logging.getLogger(__name__)
 

@@ -7,10 +7,6 @@ class AuthError(Exception):
     """Authentication error"""
 
 
-class DocumentNotFound(Exception):
-    """Could not find a requested document"""
-
-
 class ApiError(Exception):
     """The reMarkable Cloud returned an error"""
     def __init__(self, msg, response=None):
