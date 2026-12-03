@@ -45,7 +45,8 @@ VERSION=$("$PY" -c 'from importlib.metadata import version; print(version("rmdri
 
 # pyfuse3 needs libfuse3, which not every system has: keep a copy next to
 # it, and tell it to look there first.
-EXT=$(echo "$APPDIR"/usr/python/lib/python3.*/site-packages/pyfuse3*.so)
+EXT=$(find "$APPDIR"/usr/python/lib -path '*site-packages/pyfuse3/*.so' | head -n 1)
+[ -n "$EXT" ] || { echo "pyfuse3 was not built" >&2; exit 1; }
 LIBFUSE=$(ldd "$EXT" | awk '/libfuse3/ {print $3}')
 cp -L "$LIBFUSE" "$(dirname "$EXT")/"
 patchelf --set-rpath '$ORIGIN' "$EXT"

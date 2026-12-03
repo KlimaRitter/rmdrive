@@ -26,7 +26,7 @@ jobs:
           ./rM_Drive-x86_64.AppImage --appimage-extract >/dev/null
           squashfs-root/AppRun --version
           squashfs-root/usr/python/bin/python3 -c 'import pyfuse3, rmdrive.fuse, rmdrive.render, rmdrive.desktop, lxml, PIL, ssl; print("imports ok")'
-          ldd squashfs-root/usr/python/lib/python3.*/site-packages/pyfuse3*.so | grep libfuse3
+          ldd squashfs-root/usr/python/lib/python3.*/site-packages/pyfuse3/*.so | grep 'libfuse3.*squashfs-root'
           rm -rf squashfs-root
       - uses: actions/upload-artifact@v4
         with:
