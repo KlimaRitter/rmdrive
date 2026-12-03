@@ -6,11 +6,21 @@
 <title>rM Drive: your reMarkable as a folder on Linux</title>
 <meta name="description" content="rM Drive shows your reMarkable as a normal folder on your Linux computer. Copy files in, and get PDFs with your handwriting out.">
 <link rel="icon" href="rmdrive.svg">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://klimaritter.github.io/rmdrive/">
+<meta property="og:title" content="rM Drive: your reMarkable as a folder on Linux">
+<meta property="og:description" content="Copy files onto your reMarkable, and get your notebooks back as PDFs with your handwriting. Free for Linux.">
+<meta property="og:image" content="https://klimaritter.github.io/rmdrive/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A notebook page with handwriting on a reMarkable next to the same page as a PDF in the Files app">
+<meta name="twitter:card" content="summary_large_image">
 <style>
+@font-face { font-family: "Source Serif 4"; src: url(fonts/source-serif-4-latin-600-normal.woff2) format("woff2"); font-weight: 600; font-display: swap; }
 :root {
   --bg: #e9e6df; --win: #f8f7f3; --side: #efede7; --text: #1c1b19; --dim: #6b6862; --line: #d9d6cf;
   --accent: #1c1b19; --accent-text: #f8f7f3; --soft: #e7e4dd; --glow: #cfd8ee;
-  --serif: Georgia, "Noto Serif", serif;
+  --serif: "Source Serif 4", Georgia, "Noto Serif", serif;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #121210; --win: #1f1e1b; --side: #191815; --text: #ece9e2; --dim: #a29e95; --line: #35332e;
@@ -50,7 +60,7 @@ nav a[aria-current="page"] { background: var(--accent); color: var(--accent-text
 .side-foot a { display: block; padding: 3px 0; }
 
 /* Stage */
-main { position: relative; overflow: hidden; }
+main { position: relative; overflow: hidden; overflow: clip; }
 .panel { position: absolute; inset: 0; padding: clamp(22px, 4vw, 48px); display: grid;
          grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: clamp(20px, 3.5vw, 48px); align-items: center;
          opacity: 0; visibility: hidden; transform: translateX(28px); transition: opacity .35s, transform .35s, visibility .35s; overflow: auto; }
@@ -69,9 +79,9 @@ main { position: relative; overflow: hidden; }
 .chip { font-size: 13px; padding: 3px 11px; border: 1px solid var(--line); border-radius: 99px; color: var(--dim); }
 pre { background: var(--soft); border-radius: 8px; padding: 14px 16px; overflow-x: auto; margin: 14px 0; font-size: 14px; }
 .note { border-left: 3px solid var(--text); background: var(--soft); border-radius: 0 8px 8px 0; padding: 12px 16px; margin-top: 16px; font-size: 15px; }
-.tiles { display: grid; gap: 10px; margin-top: 18px; }
-.tile { border: 1px solid var(--line); border-radius: 10px; padding: 14px; font-size: 14px; background: var(--win); }
-.tile b { display: block; font-family: var(--serif); font-size: 17px; margin-bottom: 2px; }
+.tiles { display: grid; gap: 8px; margin-top: 14px; }
+.tile { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 14px; line-height: 1.5; background: var(--win); }
+.tile b { display: block; font-family: var(--serif); font-size: 17px; margin-bottom: 1px; }
 
 .steps { padding-left: 20px; margin: 14px 0 0; } .steps li { margin: 6px 0; }
 button.btn { font: inherit; font-weight: 600; cursor: pointer; }
@@ -137,9 +147,9 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
         <h2>Use it like a USB stick.</h2>
         <p class="lead">Your reMarkable shows up as a folder in your file manager. Copy files in and out, the way you always do.</p>
         <div class="tiles">
-          <div class="tile"><b>Put files on your tablet</b>Drag a PDF or e-book into the folder. A short while later it shows up on your reMarkable.</div>
+          <div class="tile"><b>Put files on your tablet</b>Drag a PDF or e-book into the folder. Soon after, it shows up on your reMarkable.</div>
           <div class="tile"><b>Take files off your tablet</b>Drag a notebook out of the folder. You get a PDF you can open, print or send.</div>
-          <div class="tile"><b>Keep a safe copy</b>rM Drive can save a copy of everything on your computer. Later, it only copies what has changed.</div>
+          <div class="tile"><b>Keep a safe copy</b>rM Drive can keep a copy of everything on your computer, and updates it when something changes.</div>
         </div>
       </div>
       <div class="shot"><img src="screenshots/files-grid.png" alt="The Files app showing the reMarkable folder with small previews of each document"></div>
@@ -159,17 +169,17 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
       <div>
         <div class="eyebrow">Settings</div>
         <h2>A small icon keeps you in control.</h2>
-        <p class="lead">rM Drive adds an icon to your system tray. Click it to open your folder, check the sync status, change settings or quit.</p>
-        <div class="note"><b>On GNOME?</b> Tray icons are hidden by default. We recommend installing the &ldquo;AppIndicator and KStatusNotifierItem Support&rdquo; extension. Without it, rM Drive opens its settings page at every start instead.</div>
+        <p class="lead">rM Drive adds a small icon to the top bar of your screen. Click it to open your folder, see whether everything is up to date, change settings or quit.</p>
+        <div class="note"><b>On GNOME?</b> Icons like this are hidden there by default. We recommend installing the &ldquo;AppIndicator and KStatusNotifierItem Support&rdquo; extension. Without it, rM Drive opens its settings page at every start instead.</div>
       </div>
       <div class="shot" style="justify-self:center;max-width:360px"><img src="screenshots/tray-menu.png" alt="The menu that opens when you click the rM Drive icon"></div>
     </section>
 
     <section class="panel solo" id="install">
       <div>
-        <div class="eyebrow">Takes about a minute</div>
+        <div class="eyebrow">Takes a few minutes</div>
         <h2>Get rM Drive.</h2>
-        <p class="lead">Works on Ubuntu, Debian, Fedora, Arch and openSUSE. You need a reMarkable account with a tablet connected to it. Run this in a terminal:</p>
+        <p class="lead">Works on Ubuntu, Debian, Fedora and Arch, and should work on openSUSE. You need a reMarkable account with a tablet connected to it. Run this in a terminal:</p>
         <pre><code id="cmd">curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash</code></pre>
         <div class="btns" style="margin-top:0"><button class="btn primary" id="copy" type="button">Copy command</button><a class="btn" href="https://github.com/KlimaRitter/rmdrive#installation">More help</a></div>
         <p class="dim">The installer sets everything up. On first start, rM Drive asks for a one-time code from your reMarkable account, then your files appear in <code>~/reMarkable</code>.</p>
@@ -196,25 +206,53 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
 const panels = [...document.querySelectorAll('.panel')];
 const links = [...document.querySelectorAll('#nav a')];
 const ids = panels.map(p => p.id);
+const stage = document.querySelector('main');
 let current = 0;
+
 function show(i, push) {
   current = (i + ids.length) % ids.length;
   panels.forEach((p, n) => { p.classList.toggle('active', n === current); p.classList.toggle('before', n < current); });
   links.forEach((a, n) => n === current ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  if (push) history.replaceState(null, '', '#' + ids[current]);
+  stage.scrollLeft = 0; stage.scrollTop = 0;        // Never let the stage scroll (it cut off text)
+  panels[current].scrollTop = 0;
+  links[current].scrollIntoView({ block: 'nearest', inline: 'nearest' });   // Phones: the menu follows
+  // A history entry per section, so the browser's Back button goes back a section
+  if (push && location.hash !== '#' + ids[current]) history.pushState(null, '', '#' + ids[current]);
 }
 const fromHash = () => { const i = ids.indexOf(location.hash.slice(1)); show(i < 0 ? 0 : i, false); };
-window.addEventListener('hashchange', fromHash);
+window.addEventListener('popstate', fromHash);
+links.forEach((a, n) => a.addEventListener('click', e => { e.preventDefault(); show(n, true); }));
+document.querySelectorAll('a[href^="#"]:not(#nav a)').forEach(a => a.addEventListener('click', e => {
+  const i = ids.indexOf(a.getAttribute('href').slice(1));
+  if (i >= 0) { e.preventDefault(); show(i, true); }
+}));
 document.getElementById('prev').onclick = () => show(current - 1, true);
 document.getElementById('next').onclick = () => show(current + 1, true);
+
+// Arrow keys: left/right change section; up/down scroll a long section first,
+// and only change section at its end
 addEventListener('keydown', e => {
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown' && !e.target.closest('pre')) show(current + 1, true);
-  if (e.key === 'ArrowLeft') show(current - 1, true);
+  if (e.target.closest('input, textarea, pre')) return;
+  const p = panels[current];
+  const atEnd = p.scrollTop + p.clientHeight >= p.scrollHeight - 2, atTop = p.scrollTop <= 1;
+  if (e.key === 'ArrowRight' || (e.key === 'ArrowDown' && atEnd)) { e.preventDefault(); show(current + 1, true); }
+  if (e.key === 'ArrowLeft' || (e.key === 'ArrowUp' && atTop)) { e.preventDefault(); show(current - 1, true); }
 });
-let x0 = null;
-addEventListener('touchstart', e => x0 = e.touches[0].clientX, {passive: true});
-addEventListener('touchend', e => { if (x0 === null) return; const d = e.changedTouches[0].clientX - x0; x0 = null;
-  if (Math.abs(d) > 60) show(current + (d < 0 ? 1 : -1), true); });
+
+// Swipes: only clearly sideways ones, and not on things that scroll sideways
+// themselves (the install command)
+let start = null;
+addEventListener('touchstart', e => {
+  const t = e.touches[0];
+  start = e.target.closest('pre') ? null : { x: t.clientX, y: t.clientY };
+}, { passive: true });
+addEventListener('touchend', e => {
+  if (!start) return;
+  const t = e.changedTouches[0], dx = t.clientX - start.x, dy = t.clientY - start.y;
+  start = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) show(current + (dx < 0 ? 1 : -1), true);
+});
+
 document.getElementById('copy').onclick = async e => {
   const b = e.currentTarget, text = document.getElementById('cmd').textContent;
   try { await navigator.clipboard.writeText(text); b.textContent = 'Copied!'; }
