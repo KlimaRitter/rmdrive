@@ -1063,7 +1063,10 @@ async def check_updates_now(manual=False):
     asked (`manual`), always say what came of it.  Returns the update or None."""
     info = updates.install_info()
     if info is None:
-        if manual:
+        if manual and os.environ.get('APPIMAGE'):
+            status.notify('rM Drive', 'To update, download the newest AppImage from '
+                          'https://github.com/KlimaRitter/rmdrive/releases')
+        elif manual:
             status.notify('rM Drive', 'This copy was not installed with the installer, '
                           'so it can\'t update itself.')
         return None
@@ -1344,6 +1347,12 @@ def main():
     from .migrate import migrate
     migrate()  # From RMfuse, the former name; only acts once
     options = parse_args()
+    try:
+        from . import service
+        from .preferences import first_run
+        service.sync_appimage(first_run())
+    except (OSError, RuntimeError) as error:
+        log.warning(f'Could not update the app menu entry or start at login: {error}')
     if options.autostart:
         return set_autostart(options)
     if options.menu_entry:

@@ -434,3 +434,43 @@ def test_desktop_entry_is_found_by_search():
     for word in ('Notizen', 'Handschrift', 'Sicherung', 'Ordner'):
         assert word in lines['Keywords[de]'].split(';')
     assert lines['Categories'] == 'Utility;FileTools;'
+
+
+def test_appimage_keeps_menu_and_login_start_pointing_at_itself(tmp_path, monkeypatch):
+    """An AppImage can be moved or replaced by a newer one; the app menu entry
+    and the start at login follow it."""
+    from rmdrive import service
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path / 'config'))
+    calls = []
+    monkeypatch.setattr(service, '_systemctl', lambda *args: calls.append(args))
+    monkeypatch.setattr(service, '_refresh_menus', lambda: None)
+
+    # Not an AppImage: nothing changes
+    monkeypatch.delenv('APPIMAGE', raising=False)
+    service.sync_appimage(first_run=True)
+    assert not service.desktop_entry_path().exists()
+
+    old = tmp_path / 'Downloads' / 'rM_Drive-0.5.0-x86_64.AppImage'
+    old.parent.mkdir()
+    old.write_bytes(b'')
+    monkeypatch.setenv('APPIMAGE', str(old))
+    service.sync_appimage(first_run=True)
+    assert f'Exec={old} --launch' in service.desktop_entry_path().read_text()
+    service.unit_path().parent.mkdir(parents=True)
+    service.unit_path().write_text(service.unit_text(tmp_path / 'reMarkable'))
+
+    new = tmp_path / 'My Apps' / 'rM_Drive-0.6.0-x86_64.AppImage'
+    new.parent.mkdir()
+    new.write_bytes(b'')
+    monkeypatch.setenv('APPIMAGE', str(new))
+    service.sync_appimage(first_run=False)
+    assert f'Exec="{new}" --launch' in service.desktop_entry_path().read_text()
+    unit = service.unit_path().read_text()
+    assert f'ExecStart="{new}" -v "{tmp_path / "reMarkable"}"' in unit
+    assert calls == [('daemon-reload',)]
+
+    # A removed menu entry stays removed after the first run
+    service.desktop_entry_path().unlink()
+    service.sync_appimage(first_run=False)
+    assert not service.desktop_entry_path().exists()

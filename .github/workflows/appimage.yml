@@ -1,0 +1,55 @@
+name: AppImage
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Built on an old system, so that it also runs on older ones
+    container: ubuntu:20.04
+    steps:
+      - name: Install git for the checkout
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates
+      - uses: actions/checkout@v4
+      - name: Build
+        run: bash appimage/build.sh
+      - name: Check that it runs
+        run: |
+          cd dist
+          ./rM_Drive-x86_64.AppImage --appimage-extract >/dev/null
+          squashfs-root/AppRun --version
+          squashfs-root/usr/python/bin/python3 -c 'import pyfuse3, rmdrive.fuse, rmdrive.render, rmdrive.desktop, lxml, PIL, ssl; print("imports ok")'
+          ldd squashfs-root/usr/python/lib/python3.*/site-packages/pyfuse3*.so | grep libfuse3
+          rm -rf squashfs-root
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rM_Drive-AppImage
+          path: dist/rM_Drive-*-x86_64.AppImage
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rM_Drive-AppImage
+          path: dist
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --title "rM Drive $GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/*.AppImage --clobber --repo "$GITHUB_REPOSITORY"

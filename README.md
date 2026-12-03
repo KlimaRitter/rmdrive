@@ -108,9 +108,33 @@ show them in their own style.
 
 ## Installation
 
-You need Linux, Python 3.10 or later, and FUSE 3. Your reMarkable account must
-have a tablet paired with it; the cloud refuses access to accounts without
-one.
+You need Linux and FUSE 3; the installer also needs Python 3.10 or later.
+Your reMarkable account must have a tablet paired with it; the cloud refuses
+access to accounts without one.
+
+### As an AppImage (new: one file, nothing to build)
+
+Download `rM_Drive-…-x86_64.AppImage` from the
+[releases page](https://github.com/KlimaRitter/rmdrive/releases), make it
+executable and start it:
+
+```
+chmod +x rM_Drive-*-x86_64.AppImage
+./rM_Drive-*-x86_64.AppImage
+```
+
+Python and every library rM Drive needs are inside the file, so there is
+nothing to compile. It runs on x86_64 Linux with glibc 2.31 or newer (Debian 11,
+Ubuntu 20.04, Fedora 32 and later) and needs only FUSE 3 from your system
+(the `fuse3` package, installed on most desktops).
+
+Started without arguments, as when you double-click it, it opens your
+reMarkable folder, mounting it first. The first time, it adds rM Drive to your
+app menu. You can keep the AppImage anywhere: when you move it, or replace it
+with a newer one, the app menu entry and the start at login follow it the next
+time it runs. It takes the same options as the `rmdrive` command, for example
+`./rM_Drive-*-x86_64.AppImage --backup`. To update, download the newest
+AppImage.
 
 ### With the installer (recommended)
 

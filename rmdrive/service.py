@@ -3,6 +3,7 @@
 """Starting rM Drive at login, as a systemd user service."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,9 +18,22 @@ def unit_path():
     return xdg_config_home() / 'systemd' / 'user' / UNIT_NAME
 
 
+def appimage():
+    """The AppImage this rM Drive runs from, or None."""
+    path = os.environ.get('APPIMAGE')
+    return path if path and os.path.isfile(path) else None
+
+
+def _quote(path):
+    # Both desktop entries and systemd units split commands at spaces
+    return f'"{path}"' if any(c.isspace() for c in path) else path
+
+
 def _rmdrive_command():
-    """The command that runs this rM Drive, preferring the stable link that the
-    installer puts in ~/.local/bin."""
+    """The command that runs this rM Drive: the AppImage it runs from, or else
+    the stable link that the installer puts in ~/.local/bin."""
+    if appimage():
+        return _quote(appimage())
     link = Path.home() / '.local' / 'bin' / 'rmdrive'
     if link.exists():
         return str(link)
@@ -158,3 +172,21 @@ def remove_menu_entry():
         except FileNotFoundError:
             pass
     _refresh_menus()
+
+
+def sync_appimage(first_run):
+    """When running from an AppImage, which may have been moved or replaced
+    by a newer one, point the app menu entry and the start at login to it.
+    The first time, also add rM Drive to the app menu."""
+    if appimage() is None:
+        return
+    entry = desktop_entry_path()
+    if first_run or (entry.exists() and entry.read_text() != desktop_entry_text()):
+        install_menu_entry()
+    unit = unit_path()
+    if unit.exists():
+        text = unit.read_text()
+        start = re.search(r'^ExecStart=.* -v "(.*)"$', text, re.MULTILINE)
+        if start and text != unit_text(start.group(1)):
+            unit.write_text(unit_text(start.group(1)))
+            _systemctl('daemon-reload')
