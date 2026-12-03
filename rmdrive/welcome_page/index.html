@@ -12,14 +12,14 @@
 :root {
   --bg: #efede8; --panel: #f8f7f3; --text: #1c1b19; --dim: #6b6862; --line: #d9d6cf; --soft: #e9e6df;
   --accent: #1c1b19; --accent-text: #f8f7f3; --bad: #a3261d; --bad-bg: #f6e3df;
-  --bezel: #1c1b19; --mark: #2f6fd6; --pen: #2b2a27; --pen-hi: #3d3b37; --nib: #8a867f;
+  --bezel: #1c1b19; --mark: #2f6fd6; --pen: #2b2a27; --pen-hi: #3d3b37;
   --serif: "Source Serif 4", Georgia, "Noto Serif", serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #1b1a18; --panel: #24231f; --text: #ece9e2; --dim: #a29e95; --line: #3a3833; --soft: #2f2d29;
     --accent: #ece9e2; --accent-text: #1b1a18; --bad: #f0907f; --bad-bg: #3a221e;
-    --bezel: #0e0d0c; --mark: #7aa7f0; --pen: #4a4844; --pen-hi: #5f5c57; --nib: #b9b5ad;
+    --bezel: #0e0d0c; --mark: #7aa7f0; --pen: #4a4844; --pen-hi: #5f5c57;
   }
 }
 * { box-sizing: border-box; }
@@ -32,13 +32,11 @@ code { font-size: .88em; background: var(--soft); border-radius: 4px; padding: 2
 
 /* The tablet, with its stylus clipped to the right edge */
 .tablet { position: relative; padding-right: 14px; }
-/* A plain matte marker: one colour, flat top, short taper to a fine nib */
+/* A plain matte marker: one colour, flat top, short taper */
 .stylus { position: absolute; right: 0; top: 16%; width: 11px; height: 62%; border-radius: 3px 3px 0 0;
           background: linear-gradient(90deg, var(--pen), var(--pen-hi) 45%, var(--pen)); }
 .stylus::after { content: ""; position: absolute; left: 0; bottom: -18px; border-left: 5.5px solid transparent;
                  border-right: 5.5px solid transparent; border-top: 18px solid var(--pen); }       /* Taper */
-.stylus i { position: absolute; left: 4px; bottom: -23px; width: 3px; height: 6px; border-radius: 0 0 1.5px 1.5px;
-            background: var(--nib); }                                                             /* Nib */
 .card { display: grid; grid-template-columns: 300px 1fr; width: min(1020px, 100vw - 72px); height: min(660px, 100vh - 64px);
         background: var(--panel); border: 14px solid var(--bezel); border-left-width: 30px; border-radius: 26px; overflow: hidden;
         box-shadow: 0 30px 70px -34px rgba(0,0,0,.45); }
@@ -262,7 +260,7 @@ select { font: inherit; font-size: 15px; color: var(--text); background: var(--s
     </div>
   </main>
 </div>
-<div class="stylus" aria-hidden="true"><i></i></div>
+<div class="stylus" aria-hidden="true"></div>
 </div>
 <div id="saved" role="status" aria-live="polite">Saved</div>
 
