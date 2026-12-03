@@ -153,10 +153,18 @@ works as another name for `rmdrive`.
 
 ## License
 
-Copyright 2020–2021 Robert Schroll, and contributors to this fork.
+rM Drive is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version (`GPL-3.0-or-later`). See [LICENSE.txt](LICENSE.txt) for the full text.
 
-rM Drive is released under the MIT license. See [LICENSE.txt](LICENSE.txt) for
-details.
+rM Drive is based on RMfuse, Copyright 2020–2021 Robert Schroll, which was
+released under the MIT license, and parts of its cloud code go back to rmapy,
+Copyright 2019 Stijn Van Campenhout, also MIT. Those notices are kept in
+[LICENSES/](LICENSES/), and the code taken from these projects remains
+available under the MIT license as well. Everything added since, and rM Drive
+as a whole, is under the GPL. Versions released before this change stay under
+the MIT license.
 
 rM Drive is provided without any warranty. Users accept the risk of damages,
 including the loss of data on their local system, on their reMarkable
