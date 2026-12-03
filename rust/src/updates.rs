@@ -1,8 +1,9 @@
 //! Noticing and installing updates.
 //!
 //! The installer records where rM Drive came from (repository, branch and
-//! commit) in rmdrive-install.json.  rM Drive asks GitHub for the newest
-//! commit on that branch and offers an update if it differs.
+//! commit) in rmdrive-install.json, next to the program.  rM Drive asks
+//! GitHub which commit the newest published binaries were built from, and
+//! offers an update if it differs.
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -51,52 +52,56 @@ pub fn github_repo(url: &str) -> Option<(String, String)> {
     Some((owner.into(), name.into()))
 }
 
+fn client() -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).user_agent("rmdrive").build()
+}
+
+/// The commit the newest published binaries were built from.
+async fn released_commit(client: &reqwest::Client, owner: &str, name: &str) -> anyhow::Result<Option<String>> {
+    let resp = client.get(format!("https://github.com/{owner}/{name}/releases/download/latest/version.json")).send().await?;
+    if resp.status() != 200 {
+        log::debug!("Update check failed with status {}", resp.status());
+        return Ok(None);
+    }
+    Ok(resp.json::<Value>().await?.get("commit").and_then(Value::as_str).map(str::to_string))
+}
+
 /// (newest commit, number of new commits), or None if nothing is newer.
 pub async fn latest(info: &Value) -> anyhow::Result<Option<(String, Option<u64>)>> {
     let Some((owner, name)) = github_repo(info.get("repo").and_then(Value::as_str).unwrap_or("")) else {
         return Ok(None);
     };
-    let branch = info.get("branch").and_then(Value::as_str).unwrap_or("master");
     let installed = info["commit"].as_str().unwrap_or_default();
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build()?;
-    let get = |url: String| {
-        client.get(url).header("accept", "application/vnd.github+json").header("user-agent", "rmdrive").send()
-    };
-    let resp = get(format!("https://api.github.com/repos/{owner}/{name}/commits/{branch}")).await?;
-    if resp.status() != 200 {
-        log::debug!("Update check failed with status {}", resp.status());
+    let client = client()?;
+    let api = |url: String| client.get(url).header("accept", "application/vnd.github+json").send();
+    let Some(newest) = released_commit(&client, &owner, &name).await?.filter(|n| n != installed) else {
         return Ok(None);
-    }
-    let newest = resp.json::<Value>().await?.get("sha").and_then(Value::as_str).map(str::to_string);
-    let Some(newest) = newest.filter(|n| n != installed) else { return Ok(None) };
+    };
     let mut count = None;
-    let resp = get(format!("https://api.github.com/repos/{owner}/{name}/compare/{installed}...{newest}")).await?;
+    let resp = api(format!("https://api.github.com/repos/{owner}/{name}/compare/{installed}...{newest}")).await?;
     if resp.status() == 200 {
         let data: Value = resp.json().await?;
         if data.get("status").and_then(Value::as_str) == Some("behind") || data.get("ahead_by").and_then(Value::as_u64) == Some(0) {
-            return Ok(None);
+            return Ok(None); // The installed version is newer
         }
         count = data.get("ahead_by").and_then(Value::as_u64);
     }
     Ok(Some((newest, count)))
 }
 
-/// Start updating.  Under the service, the update runs as its own unit so it
-/// survives the restart.  Returns the child process, or None when systemd
-/// runs it.
+/// Start updating, with the newest installer from GitHub.  Under the
+/// service, the update runs as its own unit so it survives the restart.
+/// Returns the child process, or None when systemd runs it.
 pub fn start_update() -> anyhow::Result<Option<std::process::Child>> {
     let info = install_info().ok_or_else(|| anyhow::anyhow!("rM Drive was not installed with the installer"))?;
     let s = |k: &str, d: &str| info.get(k).and_then(Value::as_str).unwrap_or(d).to_string();
-    let script = PathBuf::from(s("dir", "")).join("src/install.sh");
-    let vars = [
-        ("RMDRIVE_DIR", s("dir", "")),
-        ("RMDRIVE_BRANCH", s("branch", "master")),
-        ("RMDRIVE_REPO", s("repo", "")),
-        ("RMFUSE_DIR", s("dir", "")),
-        ("RMFUSE_BRANCH", s("branch", "master")),
-        ("RMFUSE_REPO", s("repo", "")),
-    ];
-    let command = ["bash".to_string(), script.display().to_string(), "--update".into(), "--restart".into()];
+    let (owner, name) = github_repo(&s("repo", "")).ok_or_else(|| anyhow::anyhow!("Unknown repository"))?;
+    let branch = s("branch", "master");
+    let script = format!(
+        "set -o pipefail; curl -fsSL https://raw.githubusercontent.com/{owner}/{name}/{branch}/install.sh | bash -s -- --update --restart"
+    );
+    let vars = [("RMDRIVE_DIR", s("dir", "")), ("RMDRIVE_BRANCH", branch.clone()), ("RMDRIVE_REPO", s("repo", ""))];
+    let command = ["bash".to_string(), "-c".into(), script];
     if service::running_under_systemd() && service::which("systemd-run").is_some() {
         let mut args: Vec<String> = vec!["--user".into(), "--collect".into(), "--quiet".into(), "--unit=rmdrive-update".into()];
         args.extend(vars.iter().map(|(k, v)| format!("--setenv={k}={v}")));

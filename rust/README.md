@@ -1,11 +1,8 @@
-# rM Drive in Rust (experiment)
+# rM Drive (Rust)
 
-A complete rewrite of rM Drive in Rust, kept apart from the Python version
-to see how it compares.  It is **an experiment, not a release**: it has been
-tested against a fake cloud, not yet against a real reMarkable account.
-
-It is one program, `rmdrive`, with the same command line, settings and files
-as the Python version, so the two can be swapped:
+This is rM Drive: the reMarkable Cloud as a folder.  It replaced the earlier
+Python version (still in `rmdrive/` for reference), with the same command
+line, settings and files, so either can take over from the other:
 
 - `~/.config/rmdrive/auth.json` (the login; the old `~/.config/rmcl` login is read too)
 - `~/.config/rmdrive/config.ini` (settings)
@@ -16,6 +13,10 @@ as the Python version, so the two can be swapped:
 
     cd rust
     cargo build --release        # target/release/rmdrive
+
+Releases are built as static (musl) binaries for x86_64 and ARM64 by
+`.github/workflows/rust.yml`, and published from master as the `latest`
+release, which `install.sh` downloads and the update check follows.
 
 Nothing is needed at run time except `fusermount3` (from the `fuse3`
 package), which every FUSE 3 system has.  No libfuse, no D-Bus or GTK

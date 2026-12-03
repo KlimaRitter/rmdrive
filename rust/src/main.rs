@@ -1,5 +1,9 @@
 //! rM Drive: the reMarkable Cloud as a folder.
 
+// musl's allocator is slow; this keeps the static build as fast as a glibc one
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 mod app;
 mod backup;
 mod cloud;
