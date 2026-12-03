@@ -6,219 +6,263 @@
 <title>Welcome to rM Drive</title>
 <link rel="icon" href="/assets/rmdrive.svg">
 <style>
+/* Guided setup on a reMarkable: paper, ink and a tablet bezel; one decision per step */
 @font-face { font-family: "Source Serif 4"; src: url(/assets/source-serif-4-latin-400-normal.woff2) format("woff2"); font-weight: 400; }
 @font-face { font-family: "Source Serif 4"; src: url(/assets/source-serif-4-latin-600-normal.woff2) format("woff2"); font-weight: 600; }
-/* Paper and ink */
 :root {
-  --bg: #efede8; --card: #f8f7f3; --text: #1c1b19; --dim: #6b6862; --line: #d9d6cf;
-  --accent: #1c1b19; --accent-text: #f8f7f3; --soft: #e7e4dd; --bad: #a3261d; --bad-bg: #f6e3df;
+  --bg: #efede8; --panel: #f8f7f3; --text: #1c1b19; --dim: #6b6862; --line: #d9d6cf; --soft: #e9e6df;
+  --accent: #1c1b19; --accent-text: #f8f7f3; --bad: #a3261d; --bad-bg: #f6e3df;
+  --bezel: #1c1b19; --mark: #2f6fd6; --pen: #2b2a27; --pen-hi: #3d3b37; --nib: #8a867f;
   --serif: "Source Serif 4", Georgia, "Noto Serif", serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1b1a18; --card: #24231f; --text: #ece9e2; --dim: #a29e95; --line: #3a3833;
-    --accent: #ece9e2; --accent-text: #1b1a18; --soft: #2f2d29; --bad: #f0907f; --bad-bg: #3a221e;
+    --bg: #1b1a18; --panel: #24231f; --text: #ece9e2; --dim: #a29e95; --line: #3a3833; --soft: #2f2d29;
+    --accent: #ece9e2; --accent-text: #1b1a18; --bad: #f0907f; --bad-bg: #3a221e;
+    --bezel: #0e0d0c; --mark: #7aa7f0; --pen: #4a4844; --pen-hi: #5f5c57; --nib: #b9b5ad;
   }
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); overflow: hidden;
-       display: flex; align-items: center; justify-content: center;
-       font: 17px/1.45 Inter, Cantarell, "Noto Sans", "Segoe UI", system-ui, sans-serif; }
-h1, h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -.01em; }
-h1 { font-size: 30px; margin: 8px 0 2px; }
-h2 { font-size: 22px; margin: 0 0 4px; }
-p { margin: 6px 0; }
-.dim { color: var(--dim); }
-small { font-size: 14px; }
-code { background: var(--soft); border-radius: 4px; padding: 1px 6px; font-size: 14px; }
+body { margin: 0; background: var(--bg); color: var(--text); display: flex; align-items: center; justify-content: center;
+       font: 16px/1.5 Inter, Cantarell, "Noto Sans", "Segoe UI", system-ui, sans-serif; }
+h1, h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -.015em; line-height: 1.15; }
 a { color: inherit; }
+code { font-size: .88em; background: var(--soft); border-radius: 4px; padding: 2px 7px; }
 
-/* The tablet screen: one fixed page at a time, never a scrolling document */
-.device { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--card);
-          width: 100vw; height: 100vh; }
-@media (min-width: 700px) and (min-height: 600px) {
-  .device { width: min(640px, calc((100vh - 40px) * .75)); height: min(860px, calc(100vh - 40px));
-            border: 12px solid var(--text); border-radius: 22px; }
-}
-.bar { flex: none; display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 16px;
-       border-bottom: 2px solid var(--text); }
-.bar .title { flex: 1; font-family: var(--serif); font-weight: 600; font-size: 22px; }
-.bar button { display: none; border: none; background: none; font-size: 18px; padding: 8px 6px; min-height: 44px; }
-.bar.sub button { display: block; }
-.page { display: none; flex: 1; min-height: 0; overflow-y: auto; }
-.page.active { display: block; }
+/* The tablet, with its stylus clipped to the right edge */
+.tablet { position: relative; padding-right: 14px; }
+/* A plain matte marker: one colour, flat top, short taper to a fine nib */
+.stylus { position: absolute; right: 0; top: 16%; width: 11px; height: 62%; border-radius: 3px 3px 0 0;
+          background: linear-gradient(90deg, var(--pen), var(--pen-hi) 45%, var(--pen)); }
+.stylus::after { content: ""; position: absolute; left: 0; bottom: -18px; border-left: 5.5px solid transparent;
+                 border-right: 5.5px solid transparent; border-top: 18px solid var(--pen); }       /* Taper */
+.stylus i { position: absolute; left: 4px; bottom: -23px; width: 3px; height: 6px; border-radius: 0 0 1.5px 1.5px;
+            background: var(--nib); }                                                             /* Nib */
+.card { display: grid; grid-template-columns: 300px 1fr; width: min(1020px, 100vw - 72px); height: min(660px, 100vh - 64px);
+        background: var(--panel); border: 14px solid var(--bezel); border-left-width: 30px; border-radius: 26px; overflow: hidden;
+        box-shadow: 0 30px 70px -34px rgba(0,0,0,.45); }
 
-.home { text-align: center; padding: 28px 24px 8px; }
-.home img { width: 72px; height: 72px; }
-.home p { color: var(--dim); margin: 0; }
-.open { text-align: center; padding: 8px 24px 20px; }
-.open p { margin-top: 10px; font-size: 14px; }
-.rows { border-top: 1px solid var(--line); }
-.row { display: flex; align-items: center; width: 100%; min-height: 64px; padding: 10px 24px; gap: 12px; text-align: left;
-       background: none; border: none; border-bottom: 1px solid var(--line); border-radius: 0; font-size: 18px; }
-.row::after { content: "›"; margin-left: auto; font-size: 26px; color: var(--dim); }
-.row small { display: block; color: var(--dim); }
-.body { padding: 4px 24px 24px; }
-.body > h2 { margin-top: 16px; }
-.body > .dim:first-of-type { margin-bottom: 8px; }
+/* Left: brand and progress */
+aside { background: var(--panel); color: var(--text); border-right: 2px solid var(--text); padding: 32px 28px; display: flex; flex-direction: column; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-weight: 600; font-size: 22px; }
+.brand img { width: 32px; height: 32px; }
+.pen { margin: 36px 0 28px; }
+.pen path { stroke-dasharray: 260; stroke-dashoffset: 260; animation: write 1.8s .2s ease-out forwards; }
+@keyframes write { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .pen path { animation: none; stroke-dashoffset: 0; } }
+ol.progress { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.progress button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: none;
+                   color: var(--dim); font: inherit; padding: 8px 0; cursor: pointer; }
+.progress .n { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 1.5px solid currentColor; display: flex;
+               align-items: center; justify-content: center; font-size: 13px; font-weight: 600; }
+.progress button.done { color: var(--text); }
+.progress button.done .n { background: var(--soft); color: var(--text); border-color: var(--text); font-size: 0; }
+.progress button.done .n::before { content: "✓"; font-size: 13px; }
+.progress button.on { color: var(--text); font-weight: 600; }
+.progress button.on .n { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
+aside .grow { flex: 1; }
+aside footer { font-size: 12.5px; color: var(--dim); }
 
-/* How it works */
-.steps { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 14px; }
-.steps li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
-.num { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--text); display: flex;
-       align-items: center; justify-content: center; font-weight: 600; font-size: 15px; }
-.steps b { display: block; }
-.shot { margin-top: 18px; max-height: 40vh; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
-.shot img { display: block; width: 100%; height: auto; max-height: 40vh; object-fit: contain; object-position: top; }
+/* Right: one step */
+main { display: flex; flex-direction: column; min-width: 0; }
+.step { display: none; flex: 1; overflow-y: auto; padding: 44px 48px 20px; }
+.step.on { display: block; animation: in .25s ease-out; }
+@keyframes in { from { opacity: 0; transform: translateX(12px); } }
+.kicker { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 0 0 6px; }
+h1 { font-size: 40px; margin: 0 0 10px; }
+h2 { font-size: 30px; margin: 0 0 8px; }
+.lede { color: var(--dim); font-size: 17px; margin: 0 0 24px; max-width: 34em; }
+.shot { border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.shot img { display: block; width: 100%; }
+.where { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
 
-/* Settings */
-.setting { padding: 14px 0; border-top: 1px solid var(--line); }
-.setting:first-of-type { border-top: none; padding-top: 4px; }
-.line { display: flex; align-items: center; gap: 14px; }
-.line .label { flex: 1; min-width: 0; font-weight: 600; }
-.line .label small { display: block; font-weight: 400; color: var(--dim); }
-.choices { display: grid; gap: 8px; margin-top: 10px; }
-.choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; cursor: pointer;
-          border: 1px solid var(--line); border-radius: 6px; }
-.choice.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.choice input { margin-top: 5px; accent-color: var(--accent); }
-.choice span { display: block; color: var(--dim); font-size: 14px; }
-.tag { font-size: 12px; font-weight: 600; border: 1px solid var(--text); border-radius: 10px; padding: 0 7px; margin-left: 6px; }
+.nav { display: flex; align-items: center; gap: 12px; padding: 16px 48px 24px; border-top: 2px solid var(--text); }
+.nav .grow { flex: 1; }
+.dots { display: flex; gap: 6px; }
+
+button { font: inherit; font-size: 15px; border: 1px solid var(--line); border-radius: 4px; padding: 9px 16px; cursor: pointer;
+         background: var(--soft); color: var(--text); }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; padding: 11px 22px; }
+button.dark { background: var(--text); color: var(--panel); border-color: var(--text); font-weight: 600; padding: 11px 22px; }
+button.ghost { background: none; border-color: transparent; color: var(--dim); }
+button:disabled { opacity: .5; cursor: default; }
+button[hidden] { display: none; }
+
+.choices { display: grid; gap: 12px; }
+.choice { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; cursor: pointer; border: 1px solid var(--line);
+          border-radius: 6px; transition: border-color .15s, background .15s; }
+.choice:hover { border-color: var(--dim); }
+.choice.on { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.choice input { margin-top: 4px; accent-color: var(--accent); width: 18px; height: 18px; }
+.choice b { font-size: 17px; }
+.choice span { display: block; color: var(--dim); font-size: 14.5px; }
+.tag { font-style: normal; font-size: 12px; font-weight: 600; border: 1px solid var(--text); border-radius: 10px; padding: 0 7px;
+       margin-left: 8px; vertical-align: 1px; }
+
+.rowset { border: 1px solid var(--line); border-radius: 6px; }
+.row { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: none; }
+.row.stack { display: block; }
+.label { flex: 1; min-width: 0; font-weight: 600; }
+.label small { display: block; font-weight: 400; color: var(--dim); font-size: 14px; }
 .folder { display: flex; gap: 8px; margin-top: 10px; }
 .folder input { flex: 1; min-width: 0; font: inherit; font-size: 15px; color: var(--text); background: var(--soft);
-                border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; }
+                border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .folder input.bad { border-color: var(--bad); }
-select { font: inherit; font-size: 15px; color: var(--text); background: var(--soft); border: 1px solid var(--line);
-         border-radius: 4px; padding: 7px 8px; }
-button { font: inherit; font-size: 15px; border: 1px solid var(--line); border-radius: 4px; padding: 8px 14px;
-         cursor: pointer; background: var(--soft); color: var(--text); }
-button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600;
-                 font-size: 17px; padding: 13px 28px; }
-button:disabled { opacity: .5; cursor: default; }
+.note { font-size: 14px; color: var(--dim); margin: 12px 0 0; }
 .error { color: var(--bad); font-size: 14px; margin-top: 6px; display: none; }
 .error.show { display: block; }
-.note { font-size: 14px; color: var(--dim); margin-top: 8px; }
+select { font: inherit; font-size: 15px; color: var(--text); background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; }
 
-/* On/off switch */
 .switch { position: relative; width: 48px; height: 28px; flex: none; }
 .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
 .switch span { position: absolute; inset: 0; background: var(--line); border-radius: 14px; cursor: pointer; transition: background .15s; }
 .switch span::before { content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px; background: #fff;
                        border-radius: 50%; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
 .switch input:checked + span { background: var(--accent); }
-.switch input:checked + span::before { transform: translateX(20px); }
+.switch input:checked + span::before { transform: translateX(20px); background: var(--accent-text); }
 .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .switch input:disabled + span { opacity: .45; cursor: default; }
 
-/* Help */
-.help { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: start; }
-.help img { width: 100%; max-width: 220px; border-radius: 4px; border: 1px solid var(--line); display: block; }
-.help ul { margin: 0; padding-left: 18px; }
-.help li { margin: 4px 0; }
+.done-grid { display: grid; grid-template-columns: 200px 1fr; gap: 26px; align-items: start; }
+.done-grid img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+.done-grid ul { margin: 0; padding-left: 18px; }
+.done-grid li { margin-bottom: 10px; }
 
-/* Messages */
-#banner { display: none; position: absolute; left: 12px; right: 12px; top: 72px; z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,.15); background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); border-radius: 6px;
-          padding: 12px 16px; font-weight: 600; }
+#banner { display: none; position: fixed; left: 50%; top: 16px; transform: translateX(-50%); width: min(600px, calc(100% - 32px)); z-index: 5;
+          background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); border-radius: 10px; padding: 12px 16px; font-weight: 600; }
 #banner.show { display: block; }
-#saved { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 16px); opacity: 0; background: var(--text);
-         color: var(--bg); padding: 8px 18px; border-radius: 4px; font-size: 15px; transition: opacity .2s, transform .2s;
-         pointer-events: none; }
+#saved { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 16px); opacity: 0; background: var(--text); color: var(--panel);
+         padding: 8px 18px; border-radius: 20px; font-size: 14px; transition: opacity .2s, transform .2s; pointer-events: none; }
 #saved.show { opacity: 1; transform: translate(-50%, 0); }
-footer { text-align: center; font-size: 13px; color: var(--dim); padding: 14px 0 0; }
 
-@media (max-width: 600px) {
-  .help { grid-template-columns: 1fr; }
-  .help img { max-width: 200px; }
+@media (max-width: 800px) {
+  body { display: block; }
+  .tablet { padding: 0; }
+  .stylus { display: none; }
+  .card { grid-template-columns: 1fr; grid-template-rows: auto 1fr; width: 100vw; height: 100vh; border: none; border-radius: 0; }
+  aside { border-right: none; border-bottom: 2px solid var(--text); }
+  aside { padding: 14px 16px; }
+  .pen, aside .grow, aside footer, .progress .t { display: none; }
+  ol.progress { display: flex; gap: 8px; margin-top: 10px; }
+  .progress button { padding: 0; }
+  .step { padding: 24px 16px 16px; }
+  .nav { padding: 12px 16px 16px; }
+  h1 { font-size: 32px; }
+  .done-grid { grid-template-columns: 1fr; }
+  .done-grid img { max-width: 220px; }
 }
 </style>
 </head>
 <body>
-<div class="device">
-  <div class="bar" id="bar"><button id="back" type="button" aria-label="Back">‹ Back</button><div class="title" id="title">rM Drive</div></div>
-  <div id="banner" role="alert"></div>
-
-  <div class="page active" id="p-home">
-    <div class="home">
-      <img src="/assets/rmdrive.svg" alt="">
-      <h1>Welcome to rM Drive</h1>
-      <p>Your reMarkable documents, as a folder on this computer.</p>
-    </div>
-    <div class="open">
-      <button class="primary" id="openFolder" type="button">Open reMarkable folder</button>
-      <p class="dim">Your files are in <code id="mountpoint"></code></p>
-    </div>
-    <div class="rows">
-      <button class="row" type="button" data-page="settings"><span>Settings<small>Documents, backups, updates</small></span></button>
-      <button class="row" type="button" data-page="how"><span>How it works<small>Upload, download, organise</small></span></button>
-      <button class="row" type="button" data-page="help"><span>Help<small>Top bar icon and support</small></span></button>
-    </div>
-    <footer>rM Drive <span id="version"></span> · not affiliated with reMarkable AS</footer>
-  </div>
-
-  <div class="page" id="p-settings" data-title="Settings"><div class="body">
-    <p class="dim">Changes are saved straight away.</p>
-    <div class="setting">
-      <div class="line"><div class="label">Show documents as</div></div>
-      <div class="choices" id="modes"></div>
-    </div>
-
-    <div class="setting">
-      <div class="line">
-        <div class="label">Automatic backups<small id="lastBackup"></small></div>
-        <label class="switch"><input type="checkbox" id="backupAuto" aria-label="Automatic backups"><span></span></label>
-      </div>
-      <div class="folder">
-        <input id="backupFolder" spellcheck="false" aria-label="Backup folder">
-        <button id="chooseFolder" type="button">Choose…</button>
-      </div>
-      <div class="error" id="folderError"></div>
-      <p class="note">Every document is kept there as a .zip. To restore one, copy it back into the reMarkable folder.</p>
-    </div>
-
-    <div class="setting">
-      <div class="line">
-        <div class="label">Start at login<small id="autostartNote">Open the folder automatically when you log in</small></div>
-        <label class="switch"><input type="checkbox" id="autostart" aria-label="Start at login"><span></span></label>
-      </div>
-    </div>
-
-    <div class="setting">
-      <div class="line">
-        <div class="label">Check the tablet for changes</div>
-        <select id="refresh" aria-label="Check the tablet for changes"></select>
-      </div>
-    </div>
-
-    <div class="setting">
-      <div class="line">
-        <div class="label">Look for updates<small>Once a day; you decide when to install</small></div>
-        <label class="switch"><input type="checkbox" id="checkUpdates" aria-label="Look for updates"><span></span></label>
-      </div>
-    </div>
-  </div></div>
-
-  <div class="page" id="p-how" data-title="How it works"><div class="body">
-    <ol class="steps">
-      <li><span class="num">1</span><div><b>Upload</b>Drag a PDF or EPUB into the folder. It appears on your tablet at its next sync.</div></li>
-      <li><span class="num">2</span><div><b>Download</b>Drag a document out of the folder. You get a PDF with your handwriting in it.</div></li>
-      <li><span class="num">3</span><div><b>Organise</b>Rename, move and delete as usual; the tablet follows. Deleted documents go to the reMarkable trash.</div></li>
+<div id="banner" role="alert"></div>
+<div class="tablet">
+<div class="card">
+  <aside>
+    <div class="brand"><img src="/assets/rmdrive.svg" alt="">rM Drive</div>
+    <svg class="pen" viewBox="0 0 220 64" width="220" height="64" fill="none" aria-hidden="true">
+      <path d="M6 40c10-22 20-26 24-14s-6 26 4 26 14-30 26-30-2 30 10 30 12-20 18-24M100 30c8 0 10 10 18 10s8-14 18-14 10 16 20 16 14-12 20-12 10 8 30 8"
+            stroke="var(--text)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M8 58h150" stroke="var(--mark)" stroke-width="3.5" stroke-linecap="round"/>
+    </svg>
+    <ol class="progress" id="progress">
+      <li><button type="button" data-step="0"><span class="n">1</span><span class="t">Your folder</span></button></li>
+      <li><button type="button" data-step="1"><span class="n">2</span><span class="t">Documents</span></button></li>
+      <li><button type="button" data-step="2"><span class="n">3</span><span class="t">Backups</span></button></li>
+      <li><button type="button" data-step="3"><span class="n">4</span><span class="t">Start &amp; updates</span></button></li>
+      <li><button type="button" data-step="4"><span class="n">5</span><span class="t">All set</span></button></li>
     </ol>
-    <div class="shot"><img src="/assets/files.png" alt="The reMarkable folder in the file manager"></div>
-  </div></div>
+    <div class="grow"></div>
+    <footer>Version <span id="version"></span> · not affiliated with reMarkable AS</footer>
+  </aside>
 
-  <div class="page" id="p-help" data-title="Help"><div class="body">
-    <div class="help">
-      <img src="/assets/tray.png" alt="The rM Drive menu in the top bar">
-      <ul>
-        <li>The <b>rM Drive icon</b> in the top bar opens the folder, syncs, controls backups and installs updates.</li>
-        <li>Open this page again with <b>Welcome &amp; setup</b> in that menu.</li>
-        <li><b>No icon in the top bar?</b> On GNOME, install the extension “AppIndicator and KStatusNotifierItem
-            Support”. Until then, this page opens every time rM Drive starts.</li>
-        <li>Something looks wrong? <a href="https://github.com/KlimaRitter/rmdrive/issues" target="_blank" rel="noopener">Tell us on GitHub</a>.</li>
-      </ul>
+  <main>
+    <section class="step on">
+      <p class="kicker">Welcome</p>
+      <h1>Welcome to rM Drive</h1>
+      <p class="lede">Your reMarkable is now a folder on this computer. Drop PDFs and EPUBs in to send them to the tablet; drag documents out to get your handwriting as a PDF.</p>
+      <div class="where">
+        <button class="dark openFolder" type="button">Open reMarkable folder</button>
+        <span class="dim">in <code class="mountpoint"></code></span>
+      </div>
+      <div class="shot"><img src="/assets/files.png" alt="The reMarkable folder in the file manager"></div>
+    </section>
+
+    <section class="step">
+      <p class="kicker">Step 2 of 4</p>
+      <h2>How should documents look?</h2>
+      <p class="lede">You can change this any time; the folder updates at once.</p>
+      <div class="choices" id="modes"></div>
+      <div class="rowset" style="margin-top:18px">
+        <div class="row">
+          <div class="label">Check the tablet for changes<small>New handwriting shows up after this long</small></div>
+          <select id="refresh" aria-label="Check the tablet for changes"></select>
+        </div>
+      </div>
+    </section>
+
+    <section class="step">
+      <p class="kicker">Step 3 of 4</p>
+      <h2>Keep a backup?</h2>
+      <p class="lede">rM Drive can keep a copy of every document on this computer, in case something goes wrong in the cloud.</p>
+      <div class="rowset">
+        <div class="row">
+          <div class="label">Automatic backups<small id="lastBackup"></small></div>
+          <label class="switch"><input type="checkbox" id="backupAuto" aria-label="Automatic backups"><span></span></label>
+        </div>
+        <div class="row stack">
+          <div class="label">Backup folder</div>
+          <div class="folder">
+            <input id="backupFolder" spellcheck="false" aria-label="Backup folder">
+            <button id="chooseFolder" type="button">Choose…</button>
+          </div>
+          <div class="error" id="folderError"></div>
+        </div>
+      </div>
+      <p class="note">Every document is kept as a .zip. To restore one, copy it back into the reMarkable folder.</p>
+    </section>
+
+    <section class="step">
+      <p class="kicker">Step 4 of 4</p>
+      <h2>Starting and updating</h2>
+      <p class="lede">So the folder is simply there whenever you need it.</p>
+      <div class="rowset">
+        <div class="row">
+          <div class="label">Start at login<small id="autostartNote">Open the folder automatically when you log in</small></div>
+          <label class="switch"><input type="checkbox" id="autostart" aria-label="Start at login"><span></span></label>
+        </div>
+        <div class="row">
+          <div class="label">Look for updates<small>Once a day; you decide when to install</small></div>
+          <label class="switch"><input type="checkbox" id="checkUpdates" aria-label="Look for updates"><span></span></label>
+        </div>
+      </div>
+    </section>
+
+    <section class="step">
+      <p class="kicker">Done</p>
+      <h2>You're all set</h2>
+      <p class="lede">From now on, rM Drive lives in the top bar of your desktop.</p>
+      <div class="done-grid">
+        <img src="/assets/tray.png" alt="The rM Drive menu in the top bar">
+        <ul>
+          <li>The <b>rM Drive icon</b> opens the folder, syncs, controls backups and installs updates.</li>
+          <li>Come back here with <b>Welcome &amp; setup</b> in that menu.</li>
+          <li><b>No icon in the top bar?</b> On GNOME, install the extension “AppIndicator and KStatusNotifierItem Support”. Until then, this page opens every time rM Drive starts.</li>
+          <li>Something looks wrong? <a href="https://github.com/KlimaRitter/rmdrive/issues" target="_blank" rel="noopener">Tell us on GitHub</a>.</li>
+        </ul>
+      </div>
+    </section>
+
+    <div class="nav">
+      <button class="ghost" id="prev" type="button">‹ Back</button>
+      <div class="grow"></div>
+      <button class="ghost" id="skip" type="button">Skip setup</button>
+      <button class="primary" id="next" type="button">Set up rM Drive ›</button>
     </div>
-  </div></div>
+  </main>
+</div>
+<div class="stylus" aria-hidden="true"><i></i></div>
 </div>
 <div id="saved" role="status" aria-live="polite">Saved</div>
 
@@ -281,7 +325,7 @@ async function save(changes, errorBox) {
 }
 
 function render() {
-  $('mountpoint').textContent = settings.mountpoint || '~/reMarkable';
+  for (const el of document.querySelectorAll('.mountpoint')) el.textContent = settings.mountpoint || '~/reMarkable';
   $('version').textContent = settings.version;
   for (const el of document.querySelectorAll('.choice')) {
     const on = el.dataset.value === settings.mode;
@@ -299,6 +343,7 @@ function render() {
   if (!settings.autostart_available) $('autostartNote').textContent = 'Not available on this system';
   $('refresh').value = String(settings.refresh_seconds);
   $('checkUpdates').checked = settings.check_updates;
+  if (typeof afterRender === 'function') afterRender();
 }
 
 // Choices for how documents appear; the first is the recommended one
@@ -310,7 +355,7 @@ DATA.modes.forEach((m, i) => {
   input.type = 'radio'; input.name = 'mode'; input.value = m.value;
   const text = document.createElement('div');
   const b = document.createElement('b'); b.textContent = m.label;
-  if (i === 0) { const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = 'Recommended'; tag.style.display = 'inline'; b.append(tag); }
+  if (i === 0) { const tag = document.createElement('em'); tag.className = 'tag'; tag.textContent = 'Recommended'; b.append(tag); }
   const hint = document.createElement('span'); hint.textContent = HINTS[m.value] || m.text;
   text.append(b, hint);
   label.append(input, text);
@@ -354,22 +399,30 @@ $('chooseFolder').addEventListener('click', async () => {
     if (folder) await save({backup_folder: folder}, $('folderError'));
   } catch (error) { /* shown in the banner */ }
 });
-$('openFolder').addEventListener('click', () => api('open-folder').catch(() => {}));
+for (const b of document.querySelectorAll('.openFolder'))
+  b.addEventListener('click', () => api('open-folder').catch(() => {}));
 
-// Tablet-style navigation: a home list and one page at a time
-function show(name) {
-  for (const p of document.querySelectorAll('.page')) p.classList.toggle('active', p.id === 'p-' + name);
-  const sub = name !== 'home';
-  $('bar').classList.toggle('sub', sub);
-  $('title').textContent = sub ? $('p-' + name).dataset.title : 'rM Drive';
-  $('p-' + name).scrollTop = 0;
+const steps = [...document.querySelectorAll('.step')];
+const last = steps.length - 1;
+let current = 0;
+function go(i) {
+  current = Math.max(0, Math.min(last, i));
+  steps.forEach((s, k) => s.classList.toggle('on', k === current));
+  document.querySelectorAll('#progress button').forEach((b, k) => {
+    b.classList.toggle('on', k === current);
+    b.classList.toggle('done', k < current);
+  });
+  $('prev').hidden = current === 0;
+  $('skip').hidden = current !== 0;
+  $('next').textContent = current === 0 ? 'Set up rM Drive ›' : current === last ? 'Open reMarkable folder' : 'Continue ›';
+  $('next').classList.toggle('openFolder', current === last);
+  steps[current].scrollTop = 0;
 }
-for (const r of document.querySelectorAll('.row')) r.addEventListener('click', () => show(r.dataset.page));
-$('back').addEventListener('click', () => show('home'));
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !['SELECT', 'INPUT'].includes(document.activeElement.tagName)) show('home');
-});
-
+$('next').addEventListener('click', () => current === last ? api('open-folder').catch(() => {}) : go(current + 1));
+$('prev').addEventListener('click', () => go(current - 1));
+$('skip').addEventListener('click', () => go(last));
+document.querySelectorAll('#progress button').forEach(b => b.addEventListener('click', () => go(Number(b.dataset.step))));
+go(0);
 render();
 </script>
 </body>

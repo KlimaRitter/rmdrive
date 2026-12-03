@@ -6,20 +6,20 @@
 <title>Welcome to rM Drive</title>
 <link rel="icon" href="/assets/rmdrive.svg">
 <style>
-/* Proposal C: "Guided setup" — a short wizard, one decision per step */
+/* Guided setup on a reMarkable: paper, ink and a tablet bezel; one decision per step */
 @font-face { font-family: "Source Serif 4"; src: url(/assets/source-serif-4-latin-400-normal.woff2) format("woff2"); font-weight: 400; }
 @font-face { font-family: "Source Serif 4"; src: url(/assets/source-serif-4-latin-600-normal.woff2) format("woff2"); font-weight: 600; }
 :root {
-  --bg: #f3f1ec; --panel: #fffdf8; --ink: #1d1c1a; --text: #1d1c1a; --dim: #6d6a63; --line: #e2ded5; --soft: #efece5;
-  --accent: #e2572b; --accent-text: #fff; --bad: #a3261d; --bad-bg: #f6e3df;
-  --left: #1d1c1a; --left-text: #f3f1ec; --left-dim: #a19d94;
+  --bg: #efede8; --panel: #f8f7f3; --text: #1c1b19; --dim: #6b6862; --line: #d9d6cf; --soft: #e9e6df;
+  --accent: #1c1b19; --accent-text: #f8f7f3; --bad: #a3261d; --bad-bg: #f6e3df;
+  --bezel: #1c1b19; --mark: #2f6fd6; --pen: #2b2a27; --pen-hi: #3d3b37; --nib: #8a867f;
   --serif: "Source Serif 4", Georgia, "Noto Serif", serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #121110; --panel: #1d1c1a; --text: #eeebe4; --dim: #a29e95; --line: #34322e; --soft: #282623;
-    --accent: #f27a52; --accent-text: #1a0d08; --bad: #f0907f; --bad-bg: #3a221e;
-    --left: #0b0b0a; --left-text: #eeebe4; --left-dim: #8b877f;
+    --bg: #1b1a18; --panel: #24231f; --text: #ece9e2; --dim: #a29e95; --line: #3a3833; --soft: #2f2d29;
+    --accent: #ece9e2; --accent-text: #1b1a18; --bad: #f0907f; --bad-bg: #3a221e;
+    --bezel: #0e0d0c; --mark: #7aa7f0; --pen: #4a4844; --pen-hi: #5f5c57; --nib: #b9b5ad;
   }
 }
 * { box-sizing: border-box; }
@@ -30,12 +30,22 @@ h1, h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -.015em; l
 a { color: inherit; }
 code { font-size: .88em; background: var(--soft); border-radius: 4px; padding: 2px 7px; }
 
-.card { display: grid; grid-template-columns: 300px 1fr; width: min(1020px, 100vw - 48px); height: min(660px, 100vh - 48px);
-        background: var(--panel); border-radius: 18px; overflow: hidden; box-shadow: 0 30px 70px -30px rgba(0,0,0,.4); }
+/* The tablet, with its stylus clipped to the right edge */
+.tablet { position: relative; padding-right: 14px; }
+/* A plain matte marker: one colour, flat top, short taper to a fine nib */
+.stylus { position: absolute; right: 0; top: 16%; width: 11px; height: 62%; border-radius: 3px 3px 0 0;
+          background: linear-gradient(90deg, var(--pen), var(--pen-hi) 45%, var(--pen)); }
+.stylus::after { content: ""; position: absolute; left: 0; bottom: -18px; border-left: 5.5px solid transparent;
+                 border-right: 5.5px solid transparent; border-top: 18px solid var(--pen); }       /* Taper */
+.stylus i { position: absolute; left: 4px; bottom: -23px; width: 3px; height: 6px; border-radius: 0 0 1.5px 1.5px;
+            background: var(--nib); }                                                             /* Nib */
+.card { display: grid; grid-template-columns: 300px 1fr; width: min(1020px, 100vw - 72px); height: min(660px, 100vh - 64px);
+        background: var(--panel); border: 14px solid var(--bezel); border-left-width: 30px; border-radius: 26px; overflow: hidden;
+        box-shadow: 0 30px 70px -34px rgba(0,0,0,.45); }
 
 /* Left: brand and progress */
-aside { background: var(--left); color: var(--left-text); padding: 32px 28px; display: flex; flex-direction: column; }
-.brand { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-weight: 600; font-size: 19px; }
+aside { background: var(--panel); color: var(--text); border-right: 2px solid var(--text); padding: 32px 28px; display: flex; flex-direction: column; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-weight: 600; font-size: 22px; }
 .brand img { width: 32px; height: 32px; }
 .pen { margin: 36px 0 28px; }
 .pen path { stroke-dasharray: 260; stroke-dashoffset: 260; animation: write 1.8s .2s ease-out forwards; }
@@ -43,35 +53,35 @@ aside { background: var(--left); color: var(--left-text); padding: 32px 28px; di
 @media (prefers-reduced-motion: reduce) { .pen path { animation: none; stroke-dashoffset: 0; } }
 ol.progress { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .progress button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: none;
-                   color: var(--left-dim); font: inherit; padding: 8px 0; cursor: pointer; }
+                   color: var(--dim); font: inherit; padding: 8px 0; cursor: pointer; }
 .progress .n { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 1.5px solid currentColor; display: flex;
                align-items: center; justify-content: center; font-size: 13px; font-weight: 600; }
-.progress button.done { color: var(--left-text); }
-.progress button.done .n { background: var(--left-text); color: var(--left); border-color: var(--left-text); font-size: 0; }
+.progress button.done { color: var(--text); }
+.progress button.done .n { background: var(--soft); color: var(--text); border-color: var(--text); font-size: 0; }
 .progress button.done .n::before { content: "✓"; font-size: 13px; }
-.progress button.on { color: var(--left-text); font-weight: 600; }
+.progress button.on { color: var(--text); font-weight: 600; }
 .progress button.on .n { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
 aside .grow { flex: 1; }
-aside footer { font-size: 12.5px; color: var(--left-dim); }
+aside footer { font-size: 12.5px; color: var(--dim); }
 
 /* Right: one step */
 main { display: flex; flex-direction: column; min-width: 0; }
 .step { display: none; flex: 1; overflow-y: auto; padding: 44px 48px 20px; }
 .step.on { display: block; animation: in .25s ease-out; }
 @keyframes in { from { opacity: 0; transform: translateX(12px); } }
-.kicker { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin: 0 0 6px; }
+.kicker { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 0 0 6px; }
 h1 { font-size: 40px; margin: 0 0 10px; }
 h2 { font-size: 30px; margin: 0 0 8px; }
 .lede { color: var(--dim); font-size: 17px; margin: 0 0 24px; max-width: 34em; }
-.shot { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.shot { border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 .shot img { display: block; width: 100%; }
 .where { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
 
-.nav { display: flex; align-items: center; gap: 12px; padding: 16px 48px 24px; border-top: 1px solid var(--line); }
+.nav { display: flex; align-items: center; gap: 12px; padding: 16px 48px 24px; border-top: 2px solid var(--text); }
 .nav .grow { flex: 1; }
 .dots { display: flex; gap: 6px; }
 
-button { font: inherit; font-size: 15px; border: 1px solid var(--line); border-radius: 8px; padding: 9px 16px; cursor: pointer;
+button { font: inherit; font-size: 15px; border: 1px solid var(--line); border-radius: 4px; padding: 9px 16px; cursor: pointer;
          background: var(--soft); color: var(--text); }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; padding: 11px 22px; }
 button.dark { background: var(--text); color: var(--panel); border-color: var(--text); font-weight: 600; padding: 11px 22px; }
@@ -80,17 +90,17 @@ button:disabled { opacity: .5; cursor: default; }
 button[hidden] { display: none; }
 
 .choices { display: grid; gap: 12px; }
-.choice { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; cursor: pointer; border: 1.5px solid var(--line);
-          border-radius: 12px; transition: border-color .15s, background .15s; }
+.choice { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; cursor: pointer; border: 1px solid var(--line);
+          border-radius: 6px; transition: border-color .15s, background .15s; }
 .choice:hover { border-color: var(--dim); }
-.choice.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.choice.on { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
 .choice input { margin-top: 4px; accent-color: var(--accent); width: 18px; height: 18px; }
 .choice b { font-size: 17px; }
 .choice span { display: block; color: var(--dim); font-size: 14.5px; }
-.tag { font-style: normal; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--accent);
-       margin-left: 8px; vertical-align: 2px; }
+.tag { font-style: normal; font-size: 12px; font-weight: 600; border: 1px solid var(--text); border-radius: 10px; padding: 0 7px;
+       margin-left: 8px; vertical-align: 1px; }
 
-.rowset { border: 1.5px solid var(--line); border-radius: 12px; }
+.rowset { border: 1px solid var(--line); border-radius: 6px; }
 .row { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-top: 1px solid var(--line); }
 .row:first-child { border-top: none; }
 .row.stack { display: block; }
@@ -111,7 +121,7 @@ select { font: inherit; font-size: 15px; color: var(--text); background: var(--s
 .switch span::before { content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px; background: #fff;
                        border-radius: 50%; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
 .switch input:checked + span { background: var(--accent); }
-.switch input:checked + span::before { transform: translateX(20px); }
+.switch input:checked + span::before { transform: translateX(20px); background: var(--accent-text); }
 .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .switch input:disabled + span { opacity: .45; cursor: default; }
 
@@ -129,7 +139,10 @@ select { font: inherit; font-size: 15px; color: var(--text); background: var(--s
 
 @media (max-width: 800px) {
   body { display: block; }
-  .card { grid-template-columns: 1fr; grid-template-rows: auto 1fr; width: 100vw; height: 100vh; border-radius: 0; }
+  .tablet { padding: 0; }
+  .stylus { display: none; }
+  .card { grid-template-columns: 1fr; grid-template-rows: auto 1fr; width: 100vw; height: 100vh; border: none; border-radius: 0; }
+  aside { border-right: none; border-bottom: 2px solid var(--text); }
   aside { padding: 14px 16px; }
   .pen, aside .grow, aside footer, .progress .t { display: none; }
   ol.progress { display: flex; gap: 8px; margin-top: 10px; }
@@ -144,12 +157,14 @@ select { font: inherit; font-size: 15px; color: var(--text); background: var(--s
 </head>
 <body>
 <div id="banner" role="alert"></div>
+<div class="tablet">
 <div class="card">
   <aside>
     <div class="brand"><img src="/assets/rmdrive.svg" alt="">rM Drive</div>
-    <svg class="pen" viewBox="0 0 220 60" width="220" height="60" fill="none" aria-hidden="true">
+    <svg class="pen" viewBox="0 0 220 64" width="220" height="64" fill="none" aria-hidden="true">
       <path d="M6 40c10-22 20-26 24-14s-6 26 4 26 14-30 26-30-2 30 10 30 12-20 18-24M100 30c8 0 10 10 18 10s8-14 18-14 10 16 20 16 14-12 20-12 10 8 30 8"
-            stroke="var(--accent)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            stroke="var(--text)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M8 58h150" stroke="var(--mark)" stroke-width="3.5" stroke-linecap="round"/>
     </svg>
     <ol class="progress" id="progress">
       <li><button type="button" data-step="0"><span class="n">1</span><span class="t">Your folder</span></button></li>
@@ -246,6 +261,8 @@ select { font: inherit; font-size: 15px; color: var(--text); background: var(--s
       <button class="primary" id="next" type="button">Set up rM Drive ›</button>
     </div>
   </main>
+</div>
+<div class="stylus" aria-hidden="true"><i></i></div>
 </div>
 <div id="saved" role="status" aria-live="polite">Saved</div>
 
