@@ -38,7 +38,9 @@ PY=$APPDIR/usr/python/bin/python3
 echo "Installing rM Drive and its libraries"
 cp -r "$SRC" "$WORK/src"
 rm -rf "$WORK/src/.git" "$WORK/src/dist" "$WORK/src/docs"
-"$PY" -m pip install --quiet --no-cache-dir --no-warn-script-location "$WORK/src"
+# This Python was built with clang and would compile pyfuse3 with it too
+CC=gcc LDSHARED='gcc -pthread -shared' \
+    "$PY" -m pip install --quiet --no-cache-dir --no-warn-script-location "$WORK/src"
 VERSION=$("$PY" -c 'from importlib.metadata import version; print(version("rmdrive"))')
 
 # pyfuse3 needs libfuse3, which not every system has: keep a copy next to
