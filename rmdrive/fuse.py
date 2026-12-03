@@ -20,7 +20,6 @@ import sys
 import time
 from urllib.parse import urlparse
 
-import bidict
 import trio
 
 from .cloud import Document, Folder, Item, invalidate_cache, get_client_s
@@ -31,7 +30,7 @@ from .cloud.utils import now
 
 from . import rendercache, updates
 from .config import FSMode, get_config, write_default_config
-from .fuselib import async_op, fuse, is_pyfuse3
+from .fuselib import async_op, fuse
 from .status import current_task, status
 
 log = logging.getLogger(__name__)
@@ -101,7 +100,6 @@ class ModeFile():
 
     def __init__(self, fs):
         self._fs = fs
-        self._metadata = FSMode.meta  # For reading from file in metadata mode
 
     def __repr__(self):
         return f'<{self.__class__.__name__} "{self.name}">'
@@ -177,12 +175,13 @@ class RmApiFS(fuse.Operations):
     def __init__(self, mode):
         super().__init__()
         self._next_inode = fuse.ROOT_INODE
-        self.inode_map = bidict.bidict()
-        self.inode_map[self.next_inode()] = ''
+        self.inode_map = {}  # inode -> item ID
+        self.inode_ids = {}  # item ID -> inode
+        self._add_inode('')
         self._mode = None
         self.mode = mode
         self.mode_file = ModeFile(self)
-        self.inode_map[self.next_inode()] = self.mode_file.id
+        self._add_inode(self.mode_file.id)
         self.write_buffers = dict()
         self.uploading = dict()  # inode -> Document being uploaded
         self.virtual_items = dict()  # id -> desktop trash folders and files
@@ -221,10 +220,17 @@ class RmApiFS(fuse.Operations):
     def get_id(self, inode):
         return self.inode_map[inode]
 
+    def _add_inode(self, id_):
+        inode = self.next_inode()
+        self.inode_map[inode] = id_
+        self.inode_ids[id_] = inode
+        return inode
+
     def get_inode(self, id_):
-        if id_ not in self.inode_map.inverse:
-            self.inode_map[self.next_inode()] = id_
-        return self.inode_map.inverse[id_]
+        inode = self.inode_ids.get(id_)
+        if inode is None:
+            inode = self._add_inode(id_)
+        return inode
 
     async def get_by_id(self, id_):
         if id_ == self.mode_file.id:
@@ -386,8 +392,8 @@ class RmApiFS(fuse.Operations):
 
     @async_op
     async def setattr(self, inode, attr, fields, fh, ctx=None):
-        # llfuse calls this to truncate a file before writing to it.  We'll
-        # just accept the call, but not do anything.
+        # Called to truncate a file before writing to it.  We'll just accept
+        # the call, but not do anything.
         log.debug(f'setattr called on {await self.get_by_id(self.get_id(inode))!r}')
         if fields.update_atime:
             log.debug(f'  Attempting to set atime to {attr.st_atime_ns}')
@@ -436,22 +442,14 @@ class RmApiFS(fuse.Operations):
             named.append((name, c))
         return named
 
-    if is_pyfuse3:
-        @async_op
-        async def readdir(self, inode, start_id, token):
-            named = await self._readdir_named(inode)
-            for i, (name, c) in enumerate(named[start_id:]):
-                if not fuse.readdir_reply(token, name,
-                                          await self._getattr(self.get_inode(c.id)),
-                                          start_id + i + 1):
-                    break
-
-    else:
-        def readdir(self, inode, start_id):
-            named = trio.run(self._readdir_named, inode)
-            for i, (name, c) in enumerate(named[start_id:]):
-                attrs = trio.run(self._getattr, self.get_inode(c.id))
-                yield name, attrs, start_id + i + 1
+    @async_op
+    async def readdir(self, inode, start_id, token):
+        named = await self._readdir_named(inode)
+        for i, (name, c) in enumerate(named[start_id:]):
+            if not fuse.readdir_reply(token, name,
+                                      await self._getattr(self.get_inode(c.id)),
+                                      start_id + i + 1):
+                break
 
     def _get_file_handle(self, inode):
         self.fh_count[inode] += 1
@@ -498,13 +496,13 @@ class RmApiFS(fuse.Operations):
             return await item.raw()
         if self.mode == FSMode.annot or (self.mode == FSMode.orig and
                                          await item.type() == FileType.notes):
-            kw = get_config('render')
-        task = current_task.get()
-        if task is not None:
-            name = item.name
-            kw['progress_cb'] = lambda pct: task.set_from_thread(
-                f'Opening {name} · {pct:.0f}%')
-        return await item.annotated(**kw)
+            kw = dict(get_config('render'))
+            task = current_task.get()
+            if task is not None:
+                name = item.name
+                kw['progress_cb'] = lambda pct: task.set_from_thread(
+                    f'Opening {name} · {pct:.0f}%')
+            return await item.annotated(**kw)
         return await item.contents()
 
     def _cache_key(self, item):
@@ -1368,8 +1366,6 @@ def main():
     # On Macs, don't allow metadata files
     if platform.system() == 'Darwin':
         fuse_options.add('noappledouble')
-    # From llfuse; causes problems with fuse3
-    fuse_options.discard('nonempty')
     if options.verbose == 1:
         logging.basicConfig(level=logging.INFO)
     elif options.verbose > 1:
@@ -1401,10 +1397,7 @@ def main():
     fuse.init(fs, options.mountpoint, fuse_options)
     log.info(f'Mounting on {options.mountpoint}')
     try:
-        if is_pyfuse3:
-            trio.run(run_pyfuse3, fs, options)
-        else:
-            fuse.main(workers=1)
+        trio.run(run_pyfuse3, fs, options)
     except KeyboardInterrupt:
         log.info('Exiting due to KeyboardInterrupt')
     except Exception:
