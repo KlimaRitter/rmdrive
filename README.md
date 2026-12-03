@@ -69,8 +69,12 @@ an RMfuse installation, keeping its login and settings.
 - **Handwriting from current tablet software.** Annotations made with
   reMarkable software 3.0 and later use a new file format, which rM Drive draws
   with its own renderer, built on [rmscene](https://github.com/ricklupton/rmscene).
-  The same renderer draws the older format too, so rmrl is no longer needed
-  and rM Drive runs on any current Python.
+  The same renderer draws the older format too, so rmrl is no longer needed.
+- **One program, nothing to build.** rM Drive is written in Rust and comes as
+  a single file for x86_64 and ARM64 Linux, with no Python or libraries to
+  install. It starts in a fraction of a second and draws handwriting about
+  four times as fast as the earlier Python version, which is kept in
+  `rmdrive/` for reference.
 - **Desktop integration:** a tray icon, notifications, start at login and an
   app menu entry.
 - **Better behaviour in file managers:** moving to the trash, creating folders,
@@ -108,7 +112,7 @@ show them in their own style.
 
 ## Installation
 
-You need Linux, Python 3.10 or later, and FUSE 3. Your reMarkable account must
+You need Linux (x86_64 or ARM64) and FUSE 3. Your reMarkable account must
 have a tablet paired with it; the cloud refuses access to accounts without
 one.
 
@@ -118,29 +122,22 @@ one.
 curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash
 ```
 
-You are welcome to [read the script](install.sh) first. It works on Arch,
-Debian/Ubuntu, Fedora and openSUSE, and distributions based on them. It has
-been tested in fresh installations of:
+You are welcome to [read the script](install.sh) first. It:
 
-| Distribution | Covers | Result |
-|---|---|---|
-| Arch Linux | Manjaro, EndeavourOS, Garuda, CachyOS | ✅ installs, all tests pass |
-| Fedora 45 | Nobara, Ultramarine | ✅ installs, all tests pass |
-| Ubuntu 24.04 | Linux Mint, Pop!_OS, Zorin OS, elementary OS | ✅ installs, all tests pass |
-| Debian 12 and 13 | MX Linux, other Debian-based systems | ✅ installs, all tests pass |
-| openSUSE Tumbleweed | | supported, not yet tested |
-
-It:
-
-1. installs FUSE 3, a C compiler, git and Python with your package manager
-   (asking for your password),
-2. downloads rM Drive to `~/.local/share/rmdrive`,
-3. builds it in its own Python environment, with your system's Python (3.10
-   or newer),
-4. puts the `rmdrive` command in `~/.local/bin`, and adds **rM Drive**
+1. installs FUSE 3 with your package manager if it is missing (on Arch,
+   Debian/Ubuntu, Fedora, openSUSE and distributions based on them; this
+   asks for your password),
+2. downloads rM Drive, one ready-made program, to
+   `~/.local/share/rmdrive`,
+3. puts the `rmdrive` command in `~/.local/bin`, and adds **rM Drive**
    to your app menu.
 
-Run it again to update. To remove rM Drive, with its app menu entry and
+The program is linked statically, so it runs on any Linux distribution,
+old or new. An earlier installation of the Python version of rM Drive, or of
+RMfuse, is replaced, keeping your login and settings.
+
+Updates are offered in rM Drive's menu; running the installer again updates
+too. To remove rM Drive, with its app menu entry and
 autostart:
 
 ```
@@ -149,23 +146,21 @@ curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.
 
 ### By hand
 
-Install FUSE 3 with its headers and a C compiler (for example `fuse3`,
-`libfuse3-dev` and `build-essential` on Debian), then:
+Download `rmdrive-x86_64` or `rmdrive-aarch64` from the
+[latest release](https://github.com/KlimaRitter/rmdrive/releases/tag/latest),
+make it executable and run it; it needs nothing but FUSE 3 (`fusermount3`).
+Or build it yourself with [Rust](https://rustup.rs):
 
 ```
 git clone https://github.com/KlimaRitter/rmdrive.git
-cd rmdrive
-python3 -m venv .venv
-.venv/bin/pip install .
+cd rmdrive/rust
+cargo build --release      # the program is target/release/rmdrive
 ```
 
-Use Python 3.10 or newer. The `rmfuse` package on
-PyPI and the `rmfuse` package in the AUR are the old version, which no longer
-works with the reMarkable Cloud.
-
-rM Drive needs FUSE 3, through pyfuse3; the older llfuse library (FUSE 2)
-is no longer supported. macOS (with macFUSE) and Windows (through WSL) worked with the
-original RMfuse but have not been tested with this version.
+The `rmfuse` package on PyPI and the `rmfuse` package in the AUR are the old
+version, which no longer works with the reMarkable Cloud. macOS (with macFUSE)
+and Windows (through WSL) worked with the original RMfuse but are not
+supported by this version.
 
 ## Usage
 
@@ -377,8 +372,8 @@ create it with the defaults. Among them:
 
 - `journalctl --user -u rmdrive` shows the log of the autostart service. For
   rM Drive started by hand, use `rmdrive -v ~/reMarkable` and watch the terminal.
-- `python -m rmdrive.diagnose DOCUMENT.zip`, run with rM Drive's own Python
-  (`~/.local/share/rmdrive/venv/bin/python` after using the installer), prints
+- `python -m rmdrive.diagnose DOCUMENT.zip`, run from a checkout of this
+  repository with the Python version's dependencies installed, prints
   page sizes, layout settings and where the handwriting is on each page. It
   helps when annotations appear in the wrong place, and doesn't print the
   document's text. Get the `.zip` from `raw` mode.
@@ -423,15 +418,27 @@ For other problems, the output of `journalctl --user -u rmdrive` (see
 
 ## Development
 
-The tests use an in-memory imitation of the reMarkable Cloud, so they need
-neither an account nor network access. Some also mount the filesystem for real
-and talk to a private D-Bus session, and are skipped where that isn't
-possible.
+rM Drive is in `rust/`; see [rust/README.md](rust/README.md) for how it is
+organised.
 
 ```
-poetry install -E pyfuse3
-poetry run pytest
+cd rust
+cargo test                       # unit tests
+cargo build --release
 ```
+
+Two further tests reuse the Python version's in-memory imitation of the
+reMarkable Cloud and its renderer, so they need neither an account nor
+network access, but do need the Python dependencies (`poetry install -E
+pyfuse3`):
+
+```
+python rust/tests/compare_render.py         # draws documents with both versions, compares the pages
+sudo PYTHON=python rust/tests/e2e.sh        # mounts the folder for real against the imitation cloud
+```
+
+The Python version and its tests (`poetry run pytest`) are kept in
+`rmdrive/` and `tests/` for reference.
 
 ## Credits
 
@@ -448,8 +455,13 @@ poetry run pytest
   (headings) and [Noto Sans](https://notofonts.github.io/) (other text), and the
   welcome page in [Source Serif 4](https://github.com/adobe-fonts/source-serif),
   all under the SIL Open Font License; their licences are next to the fonts.
-- [jeepney](https://gitlab.com/takluyver/jeepney) provides the D-Bus connection
-  for the tray icon and notifications.
+- rM Drive's reader for the current handwriting format follows rmscene's.
+- [fuser](https://github.com/cberner/fuser) provides the filesystem,
+  [lopdf](https://github.com/J-F-Liu/lopdf) the PDF handling,
+  [resvg](https://github.com/linebender/resvg) draws SVG templates, and
+  [ksni](https://github.com/iovxw/ksni) and [zbus](https://github.com/dbus2/zbus)
+  the tray icon and notifications. The Python version used
+  [jeepney](https://gitlab.com/takluyver/jeepney) for these.
 - Other open-source projects that work with the reMarkable Cloud, such as
   [rmapi](https://github.com/ddvk/rmapi), document how its protocol works.
 

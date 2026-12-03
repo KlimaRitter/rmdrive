@@ -1,0 +1,74 @@
+name: Build
+
+# Tests every change.  On master, the static binaries are published as the
+# "latest" release, which the installer downloads and the update check
+# follows.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.arch }}-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: ${{ matrix.arch }}
+      - run: cargo test
+      - run: cargo build --release --target ${{ matrix.arch }}-unknown-linux-musl
+      - name: Check that it runs
+        run: |
+          bin=target/${{ matrix.arch }}-unknown-linux-musl/release/rmdrive
+          $bin --version
+          cp $bin rmdrive-${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rmdrive-${{ matrix.arch }}
+          path: rust/rmdrive-${{ matrix.arch }}
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish as the "latest" release
+        run: |
+          set -e
+          # Move the tag to this commit
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true ||
+            gh api "repos/$GH_REPO/git/refs" -f ref=refs/tags/latest -f sha="$GITHUB_SHA"
+          gh release view latest >/dev/null 2>&1 ||
+            gh release create latest --title "rM Drive (latest)" --latest \
+              --notes "Built automatically from master. Install with: curl -fsSL https://raw.githubusercontent.com/$GH_REPO/master/install.sh | bash"
+          gh release upload latest rmdrive-x86_64 rmdrive-aarch64 --clobber
+          # Last, so the update check only sees this commit once its binaries are there
+          printf '{"commit": "%s"}\n' "$GITHUB_SHA" > version.json
+          gh release upload latest version.json --clobber
