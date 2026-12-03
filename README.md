@@ -156,15 +156,15 @@ Install FUSE 3 with its headers and a C compiler (for example `fuse3`,
 git clone https://github.com/KlimaRitter/rmdrive.git
 cd rmdrive
 python3 -m venv .venv
-.venv/bin/pip install '.[pyfuse3]'
+.venv/bin/pip install .
 ```
 
 Use Python 3.10 or newer. The `rmfuse` package on
 PyPI and the `rmfuse` package in the AUR are the old version, which no longer
 works with the reMarkable Cloud.
 
-The llfuse library (FUSE 2) is still supported in place of pyfuse3, without
-the tray icon. macOS (with macFUSE) and Windows (through WSL) worked with the
+rM Drive needs FUSE 3, through pyfuse3; the older llfuse library (FUSE 2)
+is no longer supported. macOS (with macFUSE) and Windows (through WSL) worked with the
 original RMfuse but have not been tested with this version.
 
 ## Usage

@@ -7,7 +7,7 @@ import trio
 
 from rmdrive.cloud import api, cache, items
 from rmdrive.cloud.const import ROOT_ID, TRASH_ID, FileType
-from rmdrive.cloud.exceptions import AuthError, RenderError
+from rmdrive.cloud.exceptions import AuthError
 from rmdrive.cloud.index import Entry, format_index, index_hash, parse_index
 from rmdrive.cloud.items import Document, Folder, Item, invalidate_cache
 

@@ -41,7 +41,6 @@ def test_no_update():
 def test_install_info_and_version_change(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, 'prefix', str(tmp_path))
     monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path / 'cache'))
-    import importlib, xdg
     assert updates.install_info() is None
     (tmp_path / 'rmdrive-install.json').write_text(json.dumps(INFO))
     assert updates.install_info()['commit'] == 'a' * 40

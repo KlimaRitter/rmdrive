@@ -105,3 +105,11 @@ def test_desktop_trash_moves_to_remarkable_trash(mounted):
     trashed = sorted(m['visibleName'] for m, _ in cloud.tree().values()
                      if m['parent'] == 'trash')
     assert trashed == ['Doc', 'Folder']
+
+
+def test_original_files_open_as_they_are(mounted):
+    cloud, mnt, refresh = mounted
+    cloud.add_pdf('Paper', data=b'%PDF-1.4 original')
+    refresh()
+    (mnt / '.mode').write_text('orig')
+    assert (mnt / 'Paper.pdf').read_bytes() == b'%PDF-1.4 original'

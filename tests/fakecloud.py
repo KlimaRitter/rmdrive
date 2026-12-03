@@ -8,11 +8,11 @@ import uuid
 
 import httpx
 
-from rmdrive.cloud import api, cache, items
+from rmdrive.cloud import api, items
 from rmdrive.cloud.api import crc32c
 from rmdrive.cloud.config import Config
 from rmdrive.cloud.const import DEVICE_TOKEN_URL, USER_TOKEN_URL
-from rmdrive.cloud.index import (Entry, doc_entry, file_entry, format_index, index_hash,
+from rmdrive.cloud.index import (doc_entry, file_entry, format_index, index_hash,
                                 parse_index)
 
 SYNC = 'https://sync.test'

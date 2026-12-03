@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from xdg import xdg_config_home
+from .xdgdirs import xdg_config_home, xdg_data_home
 
 UNIT_NAME = 'rmdrive.service'
 
@@ -98,16 +98,12 @@ DESKTOP_FILE = 'rmdrive.desktop'
 ICON_SOURCE = Path(__file__).parent / 'icons' / 'rmdrive.svg'
 
 
-def _data_home():
-    return Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share')
-
-
 def desktop_entry_path():
-    return _data_home() / 'applications' / DESKTOP_FILE
+    return xdg_data_home() / 'applications' / DESKTOP_FILE
 
 
 def icon_path():
-    return _data_home() / 'icons' / 'hicolor' / 'scalable' / 'apps' / 'rmdrive.svg'
+    return xdg_data_home() / 'icons' / 'hicolor' / 'scalable' / 'apps' / 'rmdrive.svg'
 
 
 # Words that find rM Drive in the desktop's app search (GNOME, KDE, ...)
@@ -140,7 +136,7 @@ X-GNOME-UsesNotifications=true
 
 def _refresh_menus():
     for cmd in (['update-desktop-database', str(desktop_entry_path().parent)],
-                ['gtk-update-icon-cache', '-f', '-t', str(_data_home() / 'icons' / 'hicolor')]):
+                ['gtk-update-icon-cache', '-f', '-t', str(xdg_data_home() / 'icons' / 'hicolor')]):
         if shutil.which(cmd[0]):
             subprocess.run(cmd, capture_output=True)
 

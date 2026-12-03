@@ -15,7 +15,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from xdg import xdg_cache_home, xdg_config_home
+from .xdgdirs import xdg_cache_home, xdg_config_home, xdg_data_home
 
 log = logging.getLogger(__name__)
 
@@ -24,10 +24,6 @@ NEW = 'rmdrive'
 OLD_UNIT = 'rmfuse.service'
 OLD_MOUNTPOINT = '~/remarkable'    # RMfuse's default
 NEW_MOUNTPOINT = '~/reMarkable'
-
-
-def _data_home():
-    return Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share')
 
 
 def move_settings():
@@ -106,11 +102,11 @@ def switch_autostart(default_mountpoint):
 
 def switch_menu_entry():
     from . import service
-    old_entry = _data_home() / 'applications' / f'{OLD}.desktop'
+    old_entry = xdg_data_home() / 'applications' / f'{OLD}.desktop'
     if not old_entry.exists():
         return False
     old_entry.unlink()
-    for icon in (_data_home() / 'icons' / 'hicolor' / 'scalable' / 'apps' / f'{OLD}.svg',):
+    for icon in (xdg_data_home() / 'icons' / 'hicolor' / 'scalable' / 'apps' / f'{OLD}.svg',):
         try:
             icon.unlink()
         except OSError:

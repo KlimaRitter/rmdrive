@@ -8,7 +8,7 @@ import logging
 import os
 from pathlib import Path
 
-from xdg import xdg_config_home
+from ..xdgdirs import xdg_config_home
 
 log = logging.getLogger(__name__)
 
