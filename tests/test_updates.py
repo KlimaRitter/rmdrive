@@ -83,5 +83,25 @@ def test_check_now_reports_the_result(monkeypatch):
     assert len(said) == 3
 
 
+def test_successful_update_restarts(monkeypatch):
+    pytest.importorskip('pyfuse3')
+    from rmdrive import fuse
+    from rmdrive.status import Status
+
+    class Process:
+        returncode = 0
+
+        def communicate(self):
+            return b'', None
+    stopped = []
+    monkeypatch.setattr(fuse, 'status', Status())
+    monkeypatch.setattr(fuse.updates, 'start_update', Process)
+    monkeypatch.setattr(fuse.fuse, 'terminate', lambda: stopped.append(True))
+    fuse._restart_requested[0] = False
+    trio.run(fuse.install_update)
+    assert stopped == [True] and fuse._restart_requested[0]
+    fuse._restart_requested[0] = False
+
+
 def test_first_check_is_soon():
     assert updates.FIRST_CHECK_SECONDS <= 10

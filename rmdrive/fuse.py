@@ -1101,6 +1101,16 @@ async def check_for_updates():
         await trio.sleep(updates.CHECK_EVERY_SECONDS)
 
 
+_restart_requested = [False]   # Start again after unmounting, to use an update
+
+
+def restart_now():
+    """Replace this process with a fresh one, with the same arguments."""
+    log.info('Restarting after an update')
+    logging.shutdown()
+    os.execv(sys.executable, sys.orig_argv)
+
+
 async def install_update():
     status.notify('Updating rM Drive…', 'This takes a moment.')
     try:
@@ -1113,8 +1123,10 @@ async def install_update():
     output, _ = await trio.to_thread.run_sync(process.communicate)
     if process.returncode == 0:
         status.set_update(None)
-        status.notify('rM Drive was updated', 'Quit and start it again to use the new version.',
-                      sound='complete')
+        status.notify('rM Drive was updated', 'Restarting with the new version…', sound='complete')
+        _restart_requested[0] = True
+        await trio.sleep(0.5)  # Let the notification go out
+        fuse.terminate()
     else:
         last = (output or b'').decode('utf-8', 'replace').strip().splitlines()[-1:] or ['']
         status.notify('rM Drive could not be updated', last[0], urgent=True)
@@ -1412,6 +1424,8 @@ def main():
         return 1
     finally:
         fuse.close()
+    if _restart_requested[0]:
+        restart_now()
     return 0
 
 if __name__ == '__main__':
