@@ -21,26 +21,47 @@
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text);
-       font: 16px/1.6 Inter, Cantarell, "Noto Sans", "Segoe UI", system-ui, sans-serif; }
-main { max-width: 680px; margin: 0 auto; padding: 36px 16px 80px; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); overflow: hidden;
+       display: flex; align-items: center; justify-content: center;
+       font: 17px/1.45 Inter, Cantarell, "Noto Sans", "Segoe UI", system-ui, sans-serif; }
 h1, h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -.01em; }
-h1 { font-size: 38px; margin: 10px 0 2px; }
-h2 { font-size: 24px; margin: 0 0 4px; }
+h1 { font-size: 30px; margin: 8px 0 2px; }
+h2 { font-size: 22px; margin: 0 0 4px; }
 p { margin: 6px 0; }
 .dim { color: var(--dim); }
 small { font-size: 14px; }
 code { background: var(--soft); border-radius: 4px; padding: 1px 6px; font-size: 14px; }
 a { color: inherit; }
 
-header { text-align: center; margin-bottom: 26px; }
-header img { width: 76px; height: 76px; }
-header p { color: var(--dim); font-size: 18px; margin: 0; }
+/* The tablet screen: one fixed page at a time, never a scrolling document */
+.device { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--card);
+          width: 100vw; height: 100vh; }
+@media (min-width: 700px) and (min-height: 600px) {
+  .device { width: min(640px, calc((100vh - 40px) * .75)); height: min(860px, calc(100vh - 40px));
+            border: 12px solid var(--text); border-radius: 22px; }
+}
+.bar { flex: none; display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 16px;
+       border-bottom: 2px solid var(--text); }
+.bar .title { flex: 1; font-family: var(--serif); font-weight: 600; font-size: 22px; }
+.bar button { display: none; border: none; background: none; font-size: 18px; padding: 8px 6px; min-height: 44px; }
+.bar.sub button { display: block; }
+.page { display: none; flex: 1; min-height: 0; overflow-y: auto; }
+.page.active { display: block; }
 
-.open { text-align: center; margin: 0 0 30px; }
-.open p { margin-top: 10px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 24px; margin-bottom: 22px; }
-.card > .dim:first-of-type { margin-bottom: 14px; }
+.home { text-align: center; padding: 28px 24px 8px; }
+.home img { width: 72px; height: 72px; }
+.home p { color: var(--dim); margin: 0; }
+.open { text-align: center; padding: 8px 24px 20px; }
+.open p { margin-top: 10px; font-size: 14px; }
+.rows { border-top: 1px solid var(--line); }
+.row { display: flex; align-items: center; width: 100%; min-height: 64px; padding: 10px 24px; gap: 12px; text-align: left;
+       background: none; border: none; border-bottom: 1px solid var(--line); border-radius: 0; font-size: 18px; }
+.row::after { content: "›"; margin-left: auto; font-size: 26px; color: var(--dim); }
+.row small { display: block; color: var(--dim); }
+.body { padding: 4px 24px 24px; }
+.body > h2 { margin-top: 16px; }
+.body > .dim:first-of-type { margin-bottom: 8px; }
 
 /* How it works */
 .steps { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 14px; }
@@ -48,11 +69,11 @@ header p { color: var(--dim); font-size: 18px; margin: 0; }
 .num { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--text); display: flex;
        align-items: center; justify-content: center; font-weight: 600; font-size: 15px; }
 .steps b { display: block; }
-.shot { margin-top: 18px; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
-.shot img { display: block; width: 100%; height: auto; }
+.shot { margin-top: 18px; max-height: 40vh; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
+.shot img { display: block; width: 100%; height: auto; max-height: 40vh; object-fit: contain; object-position: top; }
 
 /* Settings */
-.setting { padding: 16px 0; border-top: 1px solid var(--line); }
+.setting { padding: 14px 0; border-top: 1px solid var(--line); }
 .setting:first-of-type { border-top: none; padding-top: 4px; }
 .line { display: flex; align-items: center; gap: 14px; }
 .line .label { flex: 1; min-width: 0; font-weight: 600; }
@@ -91,56 +112,52 @@ button:disabled { opacity: .5; cursor: default; }
 .switch input:disabled + span { opacity: .45; cursor: default; }
 
 /* Help */
-.help { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
-.help img { width: 100%; border-radius: 4px; border: 1px solid var(--line); display: block; }
+.help { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: start; }
+.help img { width: 100%; max-width: 220px; border-radius: 4px; border: 1px solid var(--line); display: block; }
 .help ul { margin: 0; padding-left: 18px; }
 .help li { margin: 4px 0; }
 
 /* Messages */
-#banner { display: none; position: sticky; top: 12px; z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,.15); background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); border-radius: 6px;
-          padding: 12px 16px; margin-bottom: 20px; font-weight: 600; }
+#banner { display: none; position: absolute; left: 12px; right: 12px; top: 72px; z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,.15); background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); border-radius: 6px;
+          padding: 12px 16px; font-weight: 600; }
 #banner.show { display: block; }
 #saved { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 16px); opacity: 0; background: var(--text);
          color: var(--bg); padding: 8px 18px; border-radius: 4px; font-size: 15px; transition: opacity .2s, transform .2s;
          pointer-events: none; }
 #saved.show { opacity: 1; transform: translate(-50%, 0); }
-footer { text-align: center; font-size: 14px; color: var(--dim); margin-top: 26px; }
+footer { text-align: center; font-size: 13px; color: var(--dim); padding: 14px 0 0; }
 
 @media (max-width: 600px) {
   .help { grid-template-columns: 1fr; }
-  .help img { max-width: 260px; }
+  .help img { max-width: 200px; }
 }
 </style>
 </head>
 <body>
-<main>
+<div class="device">
+  <div class="bar" id="bar"><button id="back" type="button" aria-label="Back">‹ Back</button><div class="title" id="title">rM Drive</div></div>
   <div id="banner" role="alert"></div>
 
-  <header>
-    <img src="/assets/rmdrive.svg" alt="">
-    <h1>Welcome to rM Drive</h1>
-    <p>Your reMarkable documents, as a folder on this computer.</p>
-  </header>
-
-  <div class="open">
-    <button class="primary" id="openFolder" type="button">Open reMarkable folder</button>
-    <p class="dim">Your files are in <code id="mountpoint"></code></p>
+  <div class="page active" id="p-home">
+    <div class="home">
+      <img src="/assets/rmdrive.svg" alt="">
+      <h1>Welcome to rM Drive</h1>
+      <p>Your reMarkable documents, as a folder on this computer.</p>
+    </div>
+    <div class="open">
+      <button class="primary" id="openFolder" type="button">Open reMarkable folder</button>
+      <p class="dim">Your files are in <code id="mountpoint"></code></p>
+    </div>
+    <div class="rows">
+      <button class="row" type="button" data-page="settings"><span>Settings<small>Documents, backups, updates</small></span></button>
+      <button class="row" type="button" data-page="how"><span>How it works<small>Upload, download, organise</small></span></button>
+      <button class="row" type="button" data-page="help"><span>Help<small>Top bar icon and support</small></span></button>
+    </div>
+    <footer>rM Drive <span id="version"></span> · not affiliated with reMarkable AS</footer>
   </div>
 
-  <section class="card">
-    <h2>How it works</h2>
-    <ol class="steps">
-      <li><span class="num">1</span><div><b>Upload</b>Drag a PDF or EPUB into the folder. It appears on your tablet at its next sync.</div></li>
-      <li><span class="num">2</span><div><b>Download</b>Drag a document out of the folder. You get a PDF with your handwriting in it.</div></li>
-      <li><span class="num">3</span><div><b>Organise</b>Rename, move and delete as usual; the tablet follows. Deleted documents go to the reMarkable trash.</div></li>
-    </ol>
-    <div class="shot"><img src="/assets/files.png" alt="The reMarkable folder in the file manager"></div>
-  </section>
-
-  <section class="card">
-    <h2>Settings</h2>
+  <div class="page" id="p-settings" data-title="Settings"><div class="body">
     <p class="dim">Changes are saved straight away.</p>
-
     <div class="setting">
       <div class="line"><div class="label">Show documents as</div></div>
       <div class="choices" id="modes"></div>
@@ -179,10 +196,18 @@ footer { text-align: center; font-size: 14px; color: var(--dim); margin-top: 26p
         <label class="switch"><input type="checkbox" id="checkUpdates" aria-label="Look for updates"><span></span></label>
       </div>
     </div>
-  </section>
+  </div></div>
 
-  <section class="card">
-    <h2>Help</h2>
+  <div class="page" id="p-how" data-title="How it works"><div class="body">
+    <ol class="steps">
+      <li><span class="num">1</span><div><b>Upload</b>Drag a PDF or EPUB into the folder. It appears on your tablet at its next sync.</div></li>
+      <li><span class="num">2</span><div><b>Download</b>Drag a document out of the folder. You get a PDF with your handwriting in it.</div></li>
+      <li><span class="num">3</span><div><b>Organise</b>Rename, move and delete as usual; the tablet follows. Deleted documents go to the reMarkable trash.</div></li>
+    </ol>
+    <div class="shot"><img src="/assets/files.png" alt="The reMarkable folder in the file manager"></div>
+  </div></div>
+
+  <div class="page" id="p-help" data-title="Help"><div class="body">
     <div class="help">
       <img src="/assets/tray.png" alt="The rM Drive menu in the top bar">
       <ul>
@@ -193,10 +218,8 @@ footer { text-align: center; font-size: 14px; color: var(--dim); margin-top: 26p
         <li>Something looks wrong? <a href="https://github.com/KlimaRitter/rmdrive/issues" target="_blank" rel="noopener">Tell us on GitHub</a>.</li>
       </ul>
     </div>
-  </section>
-
-  <footer>rM Drive <span id="version"></span> · not affiliated with reMarkable AS</footer>
-</main>
+  </div></div>
+</div>
 <div id="saved" role="status" aria-live="polite">Saved</div>
 
 <script>
@@ -332,6 +355,20 @@ $('chooseFolder').addEventListener('click', async () => {
   } catch (error) { /* shown in the banner */ }
 });
 $('openFolder').addEventListener('click', () => api('open-folder').catch(() => {}));
+
+// Tablet-style navigation: a home list and one page at a time
+function show(name) {
+  for (const p of document.querySelectorAll('.page')) p.classList.toggle('active', p.id === 'p-' + name);
+  const sub = name !== 'home';
+  $('bar').classList.toggle('sub', sub);
+  $('title').textContent = sub ? $('p-' + name).dataset.title : 'rM Drive';
+  $('p-' + name).scrollTop = 0;
+}
+for (const r of document.querySelectorAll('.row')) r.addEventListener('click', () => show(r.dataset.page));
+$('back').addEventListener('click', () => show('home'));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !['SELECT', 'INPUT'].includes(document.activeElement.tagName)) show('home');
+});
 
 render();
 </script>
