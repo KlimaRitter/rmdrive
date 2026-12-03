@@ -1,6 +1,6 @@
 //! rM Drive: the reMarkable Cloud as a folder.
 
-// musl's allocator is slow; this keeps the static build as fast as a glibc one
+// A fast allocator, the same on every build (musl's own is slow)
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
@@ -11,11 +11,14 @@ mod config;
 mod desktop;
 mod dialogs;
 mod fs;
+mod ipc;
 mod migrate;
 mod paths;
 mod render;
 mod rendercache;
 mod service;
+#[cfg(feature = "gui")]
+mod settings_window;
 mod status;
 mod updates;
 mod welcome;
@@ -75,6 +78,9 @@ struct Options {
     /// Open the folder, mounting it first if needed (used by the app menu entry)
     #[arg(long)]
     launch: bool,
+    /// Open the settings window
+    #[arg(long)]
+    settings: bool,
     /// Render a raw document zip to a PDF (for testing the renderer)
     #[arg(long, hide = true, num_args = 2, value_names = ["ZIP", "PDF"])]
     render_zip: Option<Vec<String>>,
@@ -91,11 +97,29 @@ fn real_main() -> i32 {
         1 => "info",
         _ => "debug",
     };
+    // The settings window's libraries warn about things the user can't change
+    let level = if options.settings && options.verbose == 0 {
+        "rmdrive=warn,error"
+    } else {
+        level
+    };
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(level)).init();
     if let Some(args) = &options.render_zip {
         return render_zip(&args[0], &args[1]);
     }
     migrate::migrate(); // From RMfuse, the former name; only acts once
+    if options.settings {
+        #[cfg(feature = "gui")]
+        return settings_window::run();
+        #[cfg(not(feature = "gui"))]
+        {
+            eprintln!(
+                "This rmdrive was built without the settings window; the settings are in {}",
+                paths::config_file().display()
+            );
+            return 1;
+        }
+    }
     if options.write_config {
         if let Err(e) = config::write_default_config() {
             eprintln!("Could not write the configuration: {e}");
@@ -396,6 +420,7 @@ fn mount(rt: tokio::runtime::Runtime, tree: Arc<Tree>, mountpoint: PathBuf, mode
     let notifications = !options.no_notifications;
     let launch = options.launch;
     rt.block_on(async {
+        let _bus = ipc::serve(app.clone()).await;
         let desktop = if tray || notifications {
             Some(desktop::Desktop::start(app.clone(), tray, notifications).await)
         } else {

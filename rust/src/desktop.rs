@@ -95,7 +95,7 @@ fn token() -> Option<String> {
 
 /// Show a folder in the file manager (in front, through FileManager1), or
 /// fall back to xdg-open.
-async fn show_folder(folder: PathBuf, token: Option<String>) {
+pub async fn show_folder(folder: PathBuf, token: Option<String>) {
     let uri = format!("file://{}", folder.display());
     let shown = async {
         let conn = zbus::Connection::session().await?;
@@ -268,7 +268,17 @@ impl ksni::Tray for RmTray {
             .into(),
         );
         let current = self.app.fs.mode();
-        let mut settings: Vec<MenuItem<Self>> = vec![line("Show documents as", None)];
+        let mut settings: Vec<MenuItem<Self>> = Vec::new();
+        #[cfg(feature = "gui")]
+        {
+            settings.push(item(
+                "All settings…",
+                "preferences-system-symbolic",
+                |_| crate::settings_window::open(token().as_deref()),
+            ));
+            settings.push(MenuItem::Separator);
+        }
+        settings.push(line("Show documents as", None));
         settings.push(
             RadioGroup {
                 selected: MODES.iter().position(|(m, _)| *m == current).unwrap_or(usize::MAX),

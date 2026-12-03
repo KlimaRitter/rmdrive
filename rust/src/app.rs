@@ -313,10 +313,50 @@ impl App {
         })
         .await
         .unwrap_or(false);
-        if !confirmed {
-            return;
+        if confirmed {
+            self.logout_confirmed().await;
         }
-        if let Err(e) = tokio::task::spawn_blocking(|| service::disable(false)).await.unwrap_or(Ok(())) {
+    }
+
+    // Settings (the welcome page and the settings window) --------------------
+
+    pub fn current_settings(&self) -> Value {
+        let mut v = settings_json(&self.mountpoint, self.auto_backup());
+        v["running"] = json!(true);
+        let busy = self.backup_status().0;
+        v["backing_up"] = json!(busy.is_some());
+        if let Some(busy) = busy {
+            v["last_backup"] = json!(busy);
+        }
+        let (state, mut text) = status().summary();
+        if state == crate::status::State::Ok {
+            if let Some(synced) = status().last_sync() {
+                text = format!("Connected · synced {}", ago(synced));
+            }
+        }
+        v["status_text"] = json!(text);
+        v["status_state"] = json!(match state {
+            crate::status::State::Ok => "ok",
+            crate::status::State::Error => "error",
+            _ => "busy",
+        });
+        v["update_available"] = json!(status().update().is_some());
+        v
+    }
+
+    /// Save and apply changes from the welcome page or settings window.
+    /// Returns the settings.
+    pub async fn apply_settings(&self, changes: &Value) -> Result<Value, String> {
+        save_settings(changes, &self.mountpoint, Some(self)).await?;
+        Ok(self.current_settings())
+    }
+
+    /// Log out without asking first (the caller already did).
+    pub async fn logout_confirmed(&self) {
+        if let Err(e) = tokio::task::spawn_blocking(|| service::disable(false))
+            .await
+            .unwrap_or(Ok(()))
+        {
             log::warn!("Could not turn off autostart: {e}");
         }
         forget_everything();
@@ -324,82 +364,124 @@ impl App {
         tokio::time::sleep(Duration::from_millis(500)).await;
         self.quit.notify_one();
     }
+}
 
-    // Settings (the welcome page) ---------------------------------------------
+/// The settings, as the welcome page and the settings window show them.
+pub fn settings_json(mountpoint: &std::path::Path, backup_auto: bool) -> Value {
+    let settings = config::load();
+    let last = backup::last_backup(None);
+    json!({
+        "mode": settings.mode.name(),
+        "mountpoint": mountpoint.display().to_string(),
+        "backup_auto": backup_auto,
+        "backup_folder": backup::default_folder().display().to_string(),
+        "last_backup": match last { Some(l) => format!("Last backup {}", ago(l)), None => "No backup yet".into() },
+        "autostart": service::is_enabled(),
+        "autostart_available": service::which("systemctl").is_some(),
+        "refresh_seconds": settings.refresh_seconds,
+        "check_updates": settings.updates_check,
+        "template_alpha": settings.template_alpha,
+        "cache_mb": settings.documents_mb,
+        "version": VERSION,
+        "can_update": updates::install_info().is_some(),
+        "running": false,
+    })
+}
 
-    pub fn current_settings(&self) -> Value {
-        let settings = config::load();
-        let last = backup::last_backup(None);
-        json!({
-            "mode": settings.mode.name(),
-            "mountpoint": self.mountpoint.display().to_string(),
-            "backup_auto": self.auto_backup(),
-            "backup_folder": backup::default_folder().display().to_string(),
-            "last_backup": match last { Some(l) => format!("Last backup {}", ago(l)), None => "No backup yet".into() },
-            "autostart": service::is_enabled(),
-            "autostart_available": service::which("systemctl").is_some(),
-            "refresh_seconds": settings.refresh_seconds,
-            "check_updates": settings.updates_check,
-            "version": VERSION,
-        })
+/// Save changes to the settings.  With `live`, also apply them to the
+/// running rM Drive; without, they take effect when it next starts.
+pub async fn save_settings(
+    changes: &Value,
+    mountpoint: &std::path::Path,
+    live: Option<&App>,
+) -> Result<(), String> {
+    let io = |e: std::io::Error| e.to_string();
+    let number = |v: &Value| {
+        v.as_f64()
+            .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+    };
+    if let Some(mode) = changes.get("mode") {
+        let text = match mode {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        };
+        let mode = Mode::parse(&text).ok_or_else(|| format!("'{text}' is not a valid FSMode"))?;
+        if mode != Mode::Meta {
+            config::set_option("mount", "mode", mode.name()).map_err(io)?;
+            if let Some(app) = live {
+                app.fs.set_mode(mode);
+            }
+        }
     }
-
-    /// Save and apply changes from the welcome page.  Returns the settings.
-    pub async fn apply_settings(&self, changes: &Value) -> Result<Value, String> {
-        let io = |e: std::io::Error| e.to_string();
-        if let Some(mode) = changes.get("mode") {
-            let text = match mode {
-                Value::String(s) => s.clone(),
-                other => other.to_string(),
-            };
-            let mode = Mode::parse(&text).ok_or_else(|| format!("'{text}' is not a valid FSMode"))?;
-            if mode != Mode::Meta {
-                config::set_option("mount", "mode", mode.name()).map_err(io)?;
-                self.fs.set_mode(mode);
+    if let Some(v) = changes.get("refresh_seconds") {
+        let seconds = v
+            .as_i64()
+            .or_else(|| number(v).map(|f| f as i64))
+            .ok_or_else(|| format!("invalid literal for int(): {v}"))?;
+        let value = if seconds <= 0 { 0 } else { seconds.max(30) };
+        config::set_option("mount", "refresh_seconds", &value.to_string()).map_err(io)?;
+    }
+    if let Some(v) = changes.get("check_updates") {
+        config::set_bool("updates", "check", truthy(v)).map_err(io)?;
+    }
+    if let Some(v) = changes.get("template_alpha") {
+        let alpha = number(v)
+            .filter(|a| a.is_finite())
+            .ok_or_else(|| format!("Not a number: {v}"))?;
+        let alpha = (alpha.clamp(0.0, 1.0) * 100.0).round() / 100.0;
+        config::set_option("render", "template_alpha", &alpha.to_string()).map_err(io)?;
+    }
+    if let Some(v) = changes.get("cache_mb") {
+        let mb = number(v)
+            .filter(|m| m.is_finite())
+            .ok_or_else(|| format!("Not a number: {v}"))?;
+        config::set_option("cache", "documents_mb", &(mb.max(0.0) as i64).to_string())
+            .map_err(io)?;
+    }
+    if let Some(folder) = changes.get("backup_folder").filter(|v| truthy(v)) {
+        let text = folder
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| folder.to_string());
+        let path = crate::paths::expand_user(text.trim());
+        if !path.is_absolute() {
+            return Err("The backup folder must be a full path, like /home/you/backup".into());
+        }
+        if path != backup::default_folder() {
+            config::set_option("backup", "folder", &path.display().to_string()).map_err(io)?;
+            if let Some(app) = live {
+                app.backup_folder_changed();
             }
         }
-        if let Some(v) = changes.get("refresh_seconds") {
-            let seconds = v
-                .as_i64()
-                .or_else(|| v.as_f64().map(|f| f as i64))
-                .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
-                .ok_or_else(|| format!("invalid literal for int(): {v}"))?;
-            let value = if seconds <= 0 { 0 } else { seconds.max(30) };
-            config::set_option("mount", "refresh_seconds", &value.to_string()).map_err(io)?;
+    }
+    if let Some(v) = changes.get("backup_auto") {
+        let on = truthy(v);
+        match live {
+            Some(app) if on != app.auto_backup() => app.set_auto_backup(on, true),
+            Some(_) => {}
+            None => config::set_bool("backup", "auto", on).map_err(io)?,
         }
-        if let Some(v) = changes.get("check_updates") {
-            config::set_bool("updates", "check", truthy(v)).map_err(io)?;
+    }
+    if let Some(v) = changes.get("autostart") {
+        let on = truthy(v);
+        if on != service::is_enabled() {
+            let mp = mountpoint.to_path_buf();
+            tokio::task::spawn_blocking(move || {
+                if on {
+                    service::enable(&mp, false)
+                } else {
+                    service::disable(false)
+                }
+            })
+            .await
+            .map_err(|e| e.to_string())??;
         }
-        if let Some(folder) = changes.get("backup_folder").filter(|v| truthy(v)) {
-            let text = folder.as_str().map(str::to_string).unwrap_or_else(|| folder.to_string());
-            let path = crate::paths::expand_user(text.trim());
-            if !path.is_absolute() {
-                return Err("The backup folder must be a full path, like /home/you/backup".into());
-            }
-            if path != backup::default_folder() {
-                config::set_option("backup", "folder", &path.display().to_string()).map_err(io)?;
-                self.backup_folder_changed();
-            }
-        }
-        if let Some(v) = changes.get("backup_auto") {
-            let on = truthy(v);
-            if on != self.auto_backup() {
-                self.set_auto_backup(on, true);
-            }
-        }
-        if let Some(v) = changes.get("autostart") {
-            let on = truthy(v);
-            if on != service::is_enabled() {
-                let mp = self.mountpoint.clone();
-                tokio::task::spawn_blocking(move || if on { service::enable(&mp, false) } else { service::disable(false) })
-                    .await
-                    .map_err(|e| e.to_string())??;
-            }
-        }
-        config::set_bool("welcome", "shown", true).map_err(io)?;
+    }
+    config::set_bool("welcome", "shown", true).map_err(io)?;
+    if live.is_some() {
         status().changed();
-        Ok(self.current_settings())
     }
+    Ok(())
 }
 
 /// Python's bool(): what counts as "on" in a JSON value.

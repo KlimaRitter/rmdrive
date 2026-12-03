@@ -7,6 +7,9 @@ use crate::paths;
 
 pub const UNIT_NAME: &str = "rmdrive.service";
 const DESKTOP_FILE: &str = "rmdrive.desktop";
+/// The settings window's own entry; its name is the window's app id, so
+/// the desktop shows the right icon and name for the window.
+const SETTINGS_DESKTOP_FILE: &str = "rmdrive-settings.desktop";
 const ICON: &[u8] = include_bytes!("../../rmdrive/icons/rmdrive.svg");
 
 pub fn unit_path() -> PathBuf {
@@ -155,10 +158,41 @@ Keywords={};
 Keywords[de]={};
 StartupNotify=false
 X-GNOME-UsesNotifications=true
-",
+{}",
         rmdrive_command(),
         KEYWORDS.join(";"),
-        KEYWORDS_DE.join(";")
+        KEYWORDS_DE.join(";"),
+        if cfg!(feature = "gui") {
+            format!("Actions=settings;\n\n[Desktop Action settings]\nName=Settings\nName[de]=Einstellungen\nExec={} --settings\n", rmdrive_command())
+        } else {
+            String::new()
+        }
+    )
+}
+
+pub fn settings_entry_path() -> PathBuf {
+    paths::data_home()
+        .join("applications")
+        .join(SETTINGS_DESKTOP_FILE)
+}
+
+pub fn settings_entry_text() -> String {
+    format!(
+        "[Desktop Entry]
+Type=Application
+Name=rM Drive Settings
+Name[de]=rM Drive Einstellungen
+Comment=Change how rM Drive shows, syncs and backs up your reMarkable files
+Comment[de]=Einstellen, wie rM Drive deine reMarkable-Dateien zeigt, synchronisiert und sichert
+Exec={} --settings
+Icon=rmdrive
+Terminal=false
+Categories=Settings;Utility;
+Keywords=remarkable;rmdrive;rm drive;settings;preferences;backup;sync;
+Keywords[de]=remarkable;rmdrive;rm drive;Einstellungen;Sicherung;Backup;Synchronisieren;
+StartupNotify=true
+",
+        rmdrive_command()
     )
 }
 
@@ -178,12 +212,15 @@ pub fn install_menu_entry() -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(icon.parent().unwrap())?;
     std::fs::write(&icon, ICON)?;
     std::fs::write(&entry, desktop_entry_text())?;
+    if cfg!(feature = "gui") {
+        std::fs::write(settings_entry_path(), settings_entry_text())?;
+    }
     refresh_menus();
     Ok(entry)
 }
 
 pub fn remove_menu_entry() {
-    for p in [desktop_entry_path(), icon_path()] {
+    for p in [desktop_entry_path(), settings_entry_path(), icon_path()] {
         let _ = std::fs::remove_file(p);
     }
     refresh_menus();

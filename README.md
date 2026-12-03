@@ -132,8 +132,9 @@ You are welcome to [read the script](install.sh) first. It:
 3. puts the `rmdrive` command in `~/.local/bin`, and adds **rM Drive**
    to your app menu.
 
-The program is linked statically, so it runs on any Linux distribution,
-old or new. An earlier installation of the Python version of rM Drive, or of
+The program needs nothing beyond the C library every desktop distribution
+has (glibc 2.28 or newer: from Debian 10, Ubuntu 18.10, Fedora 29 and RHEL 8
+on), so it runs on any current Linux distribution. An earlier installation of the Python version of rM Drive, or of
 RMfuse, is replaced, keeping your login and settings.
 
 Updates are offered in rM Drive's menu; running the installer again updates
@@ -193,6 +194,24 @@ the tray menu.
 The page is served by rM Drive itself and only this computer can reach it. Its
 address holds a random key, and it stops after half an hour without use.
 
+### Settings
+
+```
+rmdrive --settings
+```
+
+opens the settings window, a real app window that fits in on GNOME and KDE:
+how documents appear, how often to check the cloud, backups (with the
+backup folder and **Back up now**), starting at login, updates, how strongly
+page templates show in PDFs, how much space downloaded documents may take,
+and logging out. Changes apply at once. It is also in the app menu as
+**rM Drive Settings**, and in the tray menu under **Settings → All
+settings…**.
+
+While rM Drive is running, the window changes it directly (over D-Bus). When
+it isn't, the window saves to `~/.config/rmdrive/config.ini`, and the
+changes apply at the next start; **Start rM Drive** starts it.
+
 ### Start at login
 
 ```
@@ -227,7 +246,8 @@ whether rM Drive is connected, busy or having trouble. Its menu:
 
 - **Open reMarkable folder** and **Sync now**
 - **Install update**, when a new version is available
-- **Settings**: how to show documents, **Start at login** and **Log out…**
+- **Settings**: **All settings…** (the settings window), how to show
+  documents, **Start at login** and **Log out…**
 - **Quit and unmount**
 
 rM Drive also shows notifications when uploads finish or fail, when a large
