@@ -1,6 +1,9 @@
-# Copyright 2019 Stijn Van Campenhout
-# Copyright 2020-2021 Robert Schroll
-# This file is part of rM Drive and is distributed under the MIT license.
+# Original code: Copyright 2019 Stijn Van Campenhout (rmapy) and
+# Copyright 2020-2021 Robert Schroll (rmcl/RMfuse), MIT license
+# (see LICENSES/MIT-rmapy.txt and LICENSES/MIT-RMfuse.txt).
+# Changes: Copyright 2025-2026 the rM Drive contributors.
+# This file is part of rM Drive, distributed under the GNU General Public
+# License, version 3 or later (SPDX-License-Identifier: GPL-3.0-or-later).
 
 
 class AuthError(Exception):

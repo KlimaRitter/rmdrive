@@ -3,7 +3,7 @@ name = "rmdrive"
 version = "0.6.0"
 edition = "2021"
 description = "Your reMarkable Cloud as a folder on Linux: handwriting, backups and a tray icon (Rust rewrite, experimental)"
-license = "MIT"
+license = "GPL-3.0-or-later"
 repository = "https://github.com/KlimaRitter/rmdrive"
 
 [[bin]]

@@ -1,4 +1,5 @@
-# This file is part of rM Drive and is distributed under the MIT license.
+# This file is part of rM Drive, distributed under the GNU General Public
+# License, version 3 or later (SPDX-License-Identifier: GPL-3.0-or-later).
 
 """The welcome and setup page, shown in the browser.
 
