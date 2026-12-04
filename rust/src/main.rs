@@ -513,12 +513,20 @@ fn mount(rt: tokio::runtime::Runtime, tree: Arc<Tree>, mountpoint: PathBuf, mode
     if let Err(e) = unmounter.unmount() {
         log::debug!("Unmount: {e}");
     }
-    // The FUSE thread ends once the kernel lets go of the folder.  If a
-    // program still holds something open in it, that can take a long time,
-    // so don't wait for it: rM Drive must quit when asked.
+    // The folder is detached at once, but the FUSE thread only ends once
+    // no program has anything open in it any more: a file manager window
+    // showing it or a terminal in it can keep it going for as long as they
+    // stay open.  So wait for it only briefly (it usually ends within a few
+    // milliseconds): rM Drive must quit when asked.  Files still uploading
+    // get longer, as quitting would lose them.
     let waited = std::time::Instant::now();
-    while !fuse_thread.is_finished() && waited.elapsed() < Duration::from_secs(5) {
-        std::thread::sleep(Duration::from_millis(50));
+    loop {
+        let fuse_running = !fuse_thread.is_finished() && waited.elapsed() < Duration::from_millis(500);
+        let uploading = fs.uploading() && waited.elapsed() < Duration::from_secs(30);
+        if !fuse_running && !uploading {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
     }
     if fuse_thread.is_finished() {
         let _ = fuse_thread.join();

@@ -30,6 +30,9 @@ const TEMPLATE_CHOICES: [(f64, &str); 5] =
 const CACHE_CHOICES: [(i64, &str); 6] =
     [(256, "256 MB"), (512, "512 MB"), (1024, "1 GB"), (2048, "2 GB"), (5120, "5 GB"), (10240, "10 GB")];
 const POLL: Duration = Duration::from_secs(2);
+/// While rM Drive starts, look more often, so "Starting…" goes away as
+/// soon as it's up (it usually takes well under a second)
+const POLL_STARTING: Duration = Duration::from_millis(250);
 /// How long "Starting…" shows before the window says rM Drive didn't start
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -225,7 +228,13 @@ fn run_window(report: Option<String>) -> i32 {
     let poll = slint::Timer::default();
     {
         let (weak, shared) = (ui.as_weak(), shared.clone());
-        poll.start(slint::TimerMode::Repeated, POLL, move || {
+        let last = std::cell::Cell::new(std::time::Instant::now());
+        poll.start(slint::TimerMode::Repeated, POLL_STARTING, move || {
+            let starting = shared.started_at.borrow().is_some_and(|t| t.elapsed() < START_TIMEOUT);
+            if !starting && last.get().elapsed() < POLL {
+                return;
+            }
+            last.set(std::time::Instant::now());
             if let Some(ui) = weak.upgrade() {
                 refresh(&ui, &shared, false);
             }

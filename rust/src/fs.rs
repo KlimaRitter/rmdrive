@@ -749,6 +749,11 @@ impl RmFs {
         Err(Errno::EPERM)
     }
 
+    /// Whether files written to the folder are still being uploaded.
+    pub fn uploading(&self) -> bool {
+        !self.lock().uploading.is_empty()
+    }
+
     async fn release(&self, fh: u64) -> Result<(), Errno> {
         let pending = {
             let mut i = self.lock();
