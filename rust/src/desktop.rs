@@ -398,6 +398,38 @@ pub struct Desktop {
     tray: bool,
 }
 
+/// Show the tray icon, redrawing it as the status changes.
+async fn spawn_tray(
+    app: &Arc<App>,
+    dir: &std::path::Path,
+    registered: &Arc<AtomicBool>,
+    tried: &Arc<Notify>,
+) -> Option<ksni::Handle<RmTray>> {
+    let t = RmTray { app: app.clone(), icon_dir: dir.display().to_string(), registered: registered.clone(), tried: tried.clone() };
+    // Keep the icon ready for a tray that appears later (GNOME extension, panel restart)
+    match t.assume_sni_available(true).spawn().await {
+        Ok(handle) => {
+            // Redraw on every status change, at most five times a second
+            let redraw = handle.clone();
+            tokio::spawn(async move {
+                let mut changes = status().subscribe();
+                while changes.changed().await.is_ok() {
+                    if redraw.update(|_| {}).await.is_none() {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+            });
+            Some(handle)
+        }
+        Err(e) => {
+            log::info!("No tray icon ({e})");
+            tried.notify_waiters();
+            None
+        }
+    }
+}
+
 impl Desktop {
     /// Start the tray icon and notifications, as asked.
     pub async fn start(app: Arc<App>, tray: bool, notifications: bool) -> Desktop {
@@ -411,27 +443,32 @@ impl Desktop {
         }
         let mut shown = false;
         if tray {
-            let t = RmTray { app, icon_dir: dir.display().to_string(), registered: registered.clone(), tried: tried.clone() };
-            // Keep the icon ready for a tray that appears later (GNOME extension, panel restart)
-            match t.assume_sni_available(true).spawn().await {
-                Ok(handle) => {
-                    shown = true;
-                    // Redraw on every status change, at most five times a second
-                    tokio::spawn(async move {
-                        let mut changes = status().subscribe();
-                        while changes.changed().await.is_ok() {
-                            if handle.update(|_| {}).await.is_none() {
-                                break;
-                            }
-                            tokio::time::sleep(Duration::from_millis(200)).await;
-                        }
-                    });
-                }
-                Err(e) => {
-                    log::info!("No tray icon ({e})");
-                    tried.notify_waiters();
-                }
+            // The tray icon comes and goes with the "Show in the system
+            // tray" setting.
+            let mut wanted = app.show_tray.subscribe();
+            let on = *wanted.borrow_and_update();
+            let mut handle = None;
+            if on {
+                handle = spawn_tray(&app, &dir, &registered, &tried).await;
+                shown = handle.is_some();
+            } else {
+                tried.notify_waiters();
             }
+            let (registered, tried) = (registered.clone(), tried.clone());
+            tokio::spawn(async move {
+                while wanted.changed().await.is_ok() {
+                    let on = *wanted.borrow_and_update();
+                    match (on, handle.take()) {
+                        (true, None) => handle = spawn_tray(&app, &dir, &registered, &tried).await,
+                        (false, Some(h)) => {
+                            h.shutdown().await;
+                            registered.store(false, Ordering::SeqCst);
+                            log::info!("Tray icon hidden");
+                        }
+                        (_, h) => handle = h,
+                    }
+                }
+            });
         }
         Desktop { registered, tried, tray: shown }
     }

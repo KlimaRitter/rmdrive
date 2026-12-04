@@ -483,9 +483,11 @@ fn mount(rt: tokio::runtime::Runtime, tree: Arc<Tree>, mountpoint: PathBuf, mode
                 if let (Some(desktop), true, true) = (desktop, tray, has_display) {
                     // Without a tray icon the app window is the way to the
                     // settings, so it opens at every start; with one, only
-                    // the first time.
+                    // the first time.  Someone who hid the icon on purpose
+                    // opens the app from the app menu instead.
                     let first = app::first_run();
-                    if first || !desktop.tray_available().await {
+                    let hidden = !*app.show_tray.borrow();
+                    if first || (!hidden && !desktop.tray_available().await) {
                         desktop::open_app(None);
                     }
                 }
