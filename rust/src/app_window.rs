@@ -718,9 +718,6 @@ fn report_pick(ui: &AppWindow, shared: &Rc<Shared>, target: String) {
     c.set_report_description("".into());
     c.set_report_include_name(false);
     c.set_report_include_files(false);
-    c.set_report_hide_text(true);
-    c.set_report_blank_pdf(false);
-    c.set_report_pages("".into());
     let guess = std::path::Path::new(&target)
         .file_stem()
         .filter(|_| target.starts_with('/'))
@@ -795,20 +792,6 @@ fn show_report_preview(ui: &AppWindow, shared: &Shared) {
 fn report_send(ui: &AppWindow, shared: &Rc<Shared>) {
     let Some(report) = report_to_send(ui, shared) else { return };
     let c = ctl(ui);
-    let pages = c.get_report_pages().to_string();
-    if c.get_report_include_files() {
-        if let Err(e) = crate::anonymize::parse_pages(&pages) {
-            c.set_error_text(format!("Pages: {e}").into());
-            return;
-        }
-    }
-    c.set_error_text("".into());
-    let options = json!({
-        "hide_text": c.get_report_hide_text(),
-        "blank_pdf": c.get_report_blank_pdf(),
-        "pages": pages,
-    })
-    .to_string();
     let url = crate::report::issue_url(c.get_report_description().as_str(), &report);
     dialogs::open_path(&url, None);
     c.set_report_step(2);
@@ -821,7 +804,7 @@ fn report_send(ui: &AppWindow, shared: &Rc<Shared>) {
     let Some(conn) = shared.conn.clone() else { return };
     let (weak, id) = (ui.as_weak(), report.id.clone());
     shared.rt.spawn(async move {
-        let result = async { SettingsProxy::new(&conn).await?.save_report_files(&id, &options).await }.await;
+        let result = async { SettingsProxy::new(&conn).await?.save_report_files(&id).await }.await;
         let _ = weak.upgrade_in_event_loop(move |ui| {
             let shared = current();
             let c = ctl(&ui);

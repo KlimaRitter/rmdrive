@@ -79,13 +79,11 @@ impl SettingsService {
         Ok(v.to_string())
     }
 
-    /// Save a document's files for attaching to a report, anonymised as
-    /// `options` (JSON: hide_text, blank_pdf, pages) says; returns the folder.
-    async fn save_report_files(&self, id: &str, options: &str) -> zbus::fdo::Result<String> {
+    /// Save a document's files for attaching to a report, without its name
+    /// and other details; returns the folder.
+    async fn save_report_files(&self, id: &str) -> zbus::fdo::Result<String> {
         let item = self.app.find_document(id).await.map_err(zbus::fdo::Error::Failed)?;
-        let options: serde_json::Value = serde_json::from_str(options).unwrap_or_default();
-        let options = crate::anonymize::Options::from_json(&options);
-        crate::report::save_files(&self.app.tree, &item, &options)
+        crate::report::save_files(&self.app.tree, &item)
             .await
             .map(|p| p.display().to_string())
             .map_err(zbus::fdo::Error::Failed)
@@ -167,7 +165,7 @@ pub trait Settings {
     fn install_update(&self) -> zbus::Result<()>;
     fn problems(&self) -> zbus::Result<String>;
     fn report(&self, target: &str) -> zbus::Result<String>;
-    fn save_report_files(&self, id: &str, options: &str) -> zbus::Result<String>;
+    fn save_report_files(&self, id: &str) -> zbus::Result<String>;
     fn logout(&self) -> zbus::Result<()>;
 }
 

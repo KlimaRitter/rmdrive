@@ -310,11 +310,9 @@ nothing is sent until you create the issue on GitHub.
 Optionally it also prepares the document's files for you to drag into the
 issue: the reMarkable `.zip` and rM Drive's PDF of it, in a folder called
 *rM Drive report* in your home folder. Their name, folder, dates, tags, book
-title and author, page thumbnails and handwriting recognition are always
-removed. You can also replace typed and highlighted text with x's (the layout
-stays the same), replace the PDF's pages with blank ones of the same size, and
-keep only the pages that show the problem. Your handwriting itself stays, as it
-is what gets drawn; GitHub issues are public, so for anything private, please
+title and author, page thumbnails and handwriting recognition are removed. Your
+handwriting, typed text and the PDF itself stay, as they are what gets drawn;
+GitHub issues are public, so for anything private, please
 make a small test page that shows the same problem instead.
 
 **If a document looks different from the tablet** (handwriting in the wrong

@@ -433,13 +433,13 @@ pub fn issue_url(description: &str, report: &Report) -> String {
 
 /// Save the document's files where the user can drag them into the issue:
 /// the reMarkable .zip and, if it can be drawn, rM Drive's PDF of it, both
-/// anonymised as asked.  Returns the folder.
-pub async fn save_files(tree: &Arc<Tree>, item: &Item, opts: &crate::anonymize::Options) -> Result<PathBuf, String> {
+/// without the name and other details (see anonymize.rs).  Returns the folder.
+pub async fn save_files(tree: &Arc<Tree>, item: &Item) -> Result<PathBuf, String> {
     let folder = report_folder();
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).map_err(|e| format!("Could not make {}: {e}", folder.display()))?;
     let files = tree.download_files(item).await.map_err(|e| format!("Could not download the document: {e}"))?;
-    let files = crate::anonymize::anonymize(&item.id, &files, opts)?;
+    let files = crate::anonymize::anonymize(&item.id, &files);
     // In the document's own order
     let mut listed: Vec<(String, Vec<u8>)> =
         item.files.iter().filter_map(|e| files.get(&e.id).map(|d| (e.id.clone(), d.clone()))).collect();

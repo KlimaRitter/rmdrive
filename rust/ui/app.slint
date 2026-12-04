@@ -112,9 +112,6 @@ export global Ctl {
     in-out property <string> report-description;
     in-out property <bool> report-include-name;
     in-out property <bool> report-include-files;
-    in-out property <bool> report-hide-text: true;
-    in-out property <bool> report-blank-pdf;
-    in-out property <string> report-pages;
     in property <bool> report-files-ready;
     in property <string> report-files-text;
     callback open-report();
@@ -846,42 +843,10 @@ component ReportPage inherits Page {
         Divider { }
         Row {
             title: "Also attach the document's files";
-            subtitle: "Puts the reMarkable .zip and rM Drive's PDF in a folder for you to drag into the issue. The name, folder, dates, tags and page thumbnails are always removed, but your handwriting stays, and GitHub issues are public.";
+            subtitle: "Puts the reMarkable .zip and rM Drive's PDF in a folder for you to drag into the issue. The name, folder, dates, tags and page thumbnails are always removed, but your handwriting, typed text and PDF stay, and GitHub issues are public.";
             Toggle {
                 accessible-name: "Also attach the document's files";
                 checked <=> Ctl.report-include-files;
-            }
-        }
-
-        if Ctl.report-include-files: Divider { }
-        if Ctl.report-include-files: Row {
-            title: "Hide typed and highlighted text";
-            subtitle: "Every letter becomes an x, so the layout stays the same.";
-            Toggle {
-                accessible-name: "Hide typed and highlighted text";
-                checked <=> Ctl.report-hide-text;
-            }
-        }
-
-        if Ctl.report-include-files: Divider { }
-        if Ctl.report-include-files: Row {
-            title: "Replace the PDF with blank pages";
-            subtitle: "Same sizes, so handwriting stays where it was. Leave this off if the problem is in the PDF itself.";
-            Toggle {
-                accessible-name: "Replace the PDF with blank pages";
-                checked <=> Ctl.report-blank-pdf;
-            }
-        }
-
-        if Ctl.report-include-files: Divider { }
-        if Ctl.report-include-files: Row {
-            title: "Only these pages";
-            subtitle: "Like 3, 5-7, as numbered in rM Drive's PDF. Empty for all.";
-            LineEdit {
-                width: 120px;
-                text <=> Ctl.report-pages;
-                placeholder-text: "All";
-                accessible-label: "Only these pages";
             }
         }
     }

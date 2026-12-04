@@ -51,7 +51,7 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     check "report leaves out the name" "! field \"['details']+''.join(json.loads(json.load(open('$WORK/report.json'))['data'][0])['log'])\" < '$WORK/report.json' | grep -q Sketch"
     check "report lists page formats" "field \"['details']\" < '$WORK/report.json' | grep -q '| v6 |'"
     ID=$(field "['id']" < "$WORK/report.json")
-    call SaveReportFiles ss "$ID" '{"hide_text": true, "blank_pdf": true, "pages": "1"}' > "$WORK/files.json" 2>&1
+    call SaveReportFiles s "$ID" > "$WORK/files.json" 2>&1
     FILES=$($PYTHON -c "import json,sys; print(json.load(sys.stdin)['data'][0])" < "$WORK/files.json")
     check "report files saved" "test -f '$FILES/document.zip' && head -c 5 '$FILES/rmdrive.pdf' | grep -q '%PDF-'"
     check "report files anonymised" "! unzip -p '$FILES/document.zip' '*.metadata' | grep -q Sketch"
