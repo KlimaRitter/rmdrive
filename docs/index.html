@@ -13,7 +13,7 @@
 <meta property="og:image" content="https://klimaritter.github.io/rmdrive/social.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A notebook page with handwriting on a reMarkable next to the same page as a PDF in the Files app">
+<meta property="og:image:alt" content="The rM Drive logo: a reMarkable tablet plugged in like a USB stick, with the words &ldquo;Your reMarkable Cloud as a folder on your Linux computer.&rdquo;">
 <meta name="twitter:card" content="summary_large_image">
 <style>
 /* The look of rM Drive's old welcome page: paper, ink and a reMarkable-style tablet with its marker */
@@ -78,6 +78,9 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .step { display: none; flex: 1; min-height: 0; overflow-y: auto; padding: 40px 48px 24px; }
 .step.on { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; align-items: center; animation: in .25s ease-out; }
 .step.solo.on { grid-template-columns: minmax(0, 680px); }
+.hero { display: grid; justify-items: center; gap: 6px; }
+.hero-logo { width: clamp(150px, 30vh, 240px); margin-top: -12px; }
+.hero .shot img { max-height: calc(min(720px, 100vh - 64px) - 200px - clamp(150px, 30vh, 240px)); }
 #overview.on { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 @keyframes in { from { opacity: 0; transform: translateX(12px); } }
 .kicker { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 0 0 6px; }
@@ -110,6 +113,8 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
   .card { grid-template-columns: 220px 1fr; }
   .pen { display: none; }
   .step.on { grid-template-columns: 1fr; align-content: start; gap: 20px; }
+  #overview.on { grid-template-columns: 1fr; }
+  .hero { order: -1; } .hero-logo { width: 150px; margin-top: -8px; } .hero .shot { display: none; }
   .shot img { max-height: 40vh; }
 }
 /* Phones: still a tablet, just a slimmer bezel and the page list across the top */
@@ -131,6 +136,7 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
 @media (prefers-reduced-motion: reduce) { .pen path { animation: none; stroke-dashoffset: 0; } .step.on { animation: none; } }
 
 </style>
+<script src="brand/logo-animation.js" defer></script>
 </head>
 <body>
 <div class="tablet">
@@ -166,7 +172,10 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
         <p class="lede">rM Drive shows everything on your reMarkable as a normal folder on your computer. Copy a file in, and it appears on your tablet. Copy a notebook out, and you get a PDF.</p>
         <div class="btns"><a class="btn primary" href="#install">Get it</a><a class="btn" href="teaser.mp4">Watch the 16-second video</a></div>
       </div>
-      <div class="shot"><img src="teaser.gif" alt="A PDF is dragged into the reMarkable folder and appears on the tablet; handwriting written on the tablet appears in the folder as a PDF"></div>
+      <div class="hero">
+        <div class="rmdrive-logo hero-logo"></div>
+        <div class="shot"><img src="teaser.gif" alt="A PDF is dragged into the reMarkable folder and appears on the tablet; handwriting written on the tablet appears in the folder as a PDF"></div>
+      </div>
     </section>
 
     <section class="step" id="files" data-title="How it works">
