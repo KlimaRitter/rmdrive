@@ -19,7 +19,7 @@ RMfuse for today's reMarkable Cloud.
   icon (which can be hidden) and notifications. Uses the desktop's own title
   bar on GNOME.
 - **Report a problem**: writes a GitHub issue for a document that doesn't
-  open or looks wrong, with anonymised files to attach if you want: hidden
+  open or looks wrong, with anonymised files to attach: hidden
   PDF and EPUB details, tablet ids, other document names, your user name and
   home folder are removed.
 - **Installer and updates**: one command installs a single ready-made program

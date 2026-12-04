@@ -323,7 +323,7 @@ unless you switch that on. The names of your other documents and folders, your
 home folder, user name and computer name are replaced too. You see all of it before anything is sent, and
 nothing is sent until you create the issue on GitHub.
 
-If you switch it on, it also prepares the document's files for you to drag into the
+Unless you switch it off, it also prepares the document's files for you to drag into the
 issue: the reMarkable `.zip` and rM Drive's PDF of it, in a folder called
 *rM Drive report* in your home folder. Their name, folder, dates, tags, page
 thumbnails and handwriting recognition are removed, and so are the details
