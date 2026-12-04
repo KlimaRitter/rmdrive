@@ -45,7 +45,9 @@ time = { version = "0.3", features = ["local-offset", "formatting", "macros"] }
 mimalloc = { version = "0.1", default-features = false }
 # The settings window (rmdrive --settings); X11/Wayland and OpenGL are loaded
 # only when it opens, so rmdrive still runs without a desktop
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility"], optional = true }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility", "unstable-winit-030"], optional = true }
+# Asks the Wayland compositor whether it draws title bars; already built for winit
+wayland-client = { version = "0.31", optional = true }
 # Load fontconfig only when the window opens, too
 fontique = { version = "0.12", default-features = false, features = ["fontconfig-dlopen"], optional = true }
 
@@ -54,7 +56,7 @@ slint-build = { version = "1.19", optional = true }
 
 [features]
 default = ["gui"]
-gui = ["dep:slint", "dep:slint-build", "dep:fontique"]
+gui = ["dep:slint", "dep:slint-build", "dep:fontique", "dep:wayland-client"]
 
 [dev-dependencies]
 tempfile = "3"
