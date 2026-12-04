@@ -168,6 +168,9 @@ component Toggle inherits Rectangle {
 
     focus := FocusScope {
         enabled: root.enabled;
+        // Otherwise the first click only focuses the switch, and a second
+        // one is needed to flip it
+        focus-on-click: false;
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") {
                 touch.clicked();

@@ -85,8 +85,16 @@ if [ -n "${FILES:-}" ]; then
 fi
 kill -USR1 $SERVER; sleep 1
 check "cloud consistent" "grep -q '\"Copy\"' '$STATE_FILE'"
-kill -TERM $RMDRIVE; sleep 1
+# Quits quickly even while a program is still in the folder (a file
+# manager window showing it, say)
+sh -c 'cd "$1" && exec sleep 30' _ "$M" & HOLDER=$!
+sleep 0.2
+QUIT_START=$(date +%s%N)
+kill -TERM $RMDRIVE; wait $RMDRIVE
+QUIT_MS=$(( ($(date +%s%N) - QUIT_START) / 1000000 ))
+check "quits within 2 s while the folder is in use ($QUIT_MS ms)" "[ $QUIT_MS -lt 2000 ]"
 check "unmounted on quit" "! mountpoint -q '$M'"
+kill $HOLDER 2>/dev/null
 kill $SERVER
 [ $FAILED = 0 ] && rm -rf "$WORK" || echo "Logs in $WORK"
 exit $FAILED
