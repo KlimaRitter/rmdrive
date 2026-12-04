@@ -18,7 +18,7 @@ Moving files to and from your tablet is as easy as with a USB stick.
   folder automatically.
 
 rM Drive is a single program for x86_64 and ARM64 Linux, with a tray icon,
-notifications and a setup page. It brings Robert Schroll's RMfuse back to
+notifications and an app window for setup and settings. It brings Robert Schroll's RMfuse back to
 life on today's reMarkable Cloud (see [below](#where-this-project-comes-from)).
 
 **Website:** [klimaritter.github.io/rmdrive](https://klimaritter.github.io/rmdrive/)
@@ -112,17 +112,13 @@ attach so the difference can be measured exactly.
 
 ## Development
 
-rM Drive is written in Rust and lives in `rust/`; see
-[rust/README.md](rust/README.md) for how it is organised, and the
-[manual](docs/manual.md#development) for the test setup.
+rM Drive is written in Rust. The [manual](docs/manual.md#development) explains
+how the code is organised and how to test it.
 
 ```
-cd rust
 cargo test
 cargo build --release
 ```
-
-The earlier Python version is kept in `rmdrive/` and `tests/` for reference.
 
 **Trying a pull request without building it:** every pull request gets a
 test build a few minutes after each push, and its page says how to install

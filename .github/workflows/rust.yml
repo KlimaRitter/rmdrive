@@ -39,15 +39,11 @@ jobs:
           - arch: aarch64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        working-directory: rust
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rust
           key: test-${{ matrix.arch }}
       - run: cargo test
       - name: Builds without the settings window too
@@ -62,9 +58,6 @@ jobs:
           - arch: aarch64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        working-directory: rust
     steps:
       - uses: actions/checkout@v4
       - run: pip install ziglang==0.17.1 cargo-zigbuild==0.24.1
@@ -73,7 +66,6 @@ jobs:
           targets: ${{ matrix.arch }}-unknown-linux-gnu
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rust
           key: release-${{ matrix.arch }}
       # A test build calls itself after its pull request, like 0.6.0-pr38
       - name: Name a test build
@@ -97,7 +89,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: rmdrive-${{ matrix.arch }}
-          path: rust/rmdrive-${{ matrix.arch }}
+          path: rmdrive-${{ matrix.arch }}
 
   test-build:
     needs: build
