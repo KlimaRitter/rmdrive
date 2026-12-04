@@ -24,8 +24,9 @@ You are welcome to [read the script](../install.sh) first. It:
 3. puts the `rmdrive` command in `~/.local/bin`, and adds **rM Drive**
    to your app menu.
 
-The program is linked statically, so it runs on any Linux distribution,
-old or new. An earlier installation of the Python version of rM Drive, or of
+The program needs nothing beyond the C library every desktop distribution
+has (glibc 2.28 or newer: from Debian 10, Ubuntu 18.10, Fedora 29 and RHEL 8
+on), so it runs on any current Linux distribution. An earlier installation of the Python version of rM Drive, or of
 RMfuse, is replaced, keeping your login and settings.
 
 Updates are offered in rM Drive's menu; running the installer again updates
@@ -63,9 +64,8 @@ rmdrive ~/reMarkable
 The folder is created if needed. The first time, rM Drive asks for a one-time
 code from <https://my.remarkable.com/device/desktop/connect>. Log in there with
 the account your tablet uses and type the code in. Without a terminal, for
-example when started from the app menu, rM Drive opens that page in your
-browser and asks for the code in a small window. rM Drive keeps its login in
-`~/.config/rmdrive/auth.json`.
+example when started from the app menu, the rM Drive app asks for it in its
+setup. rM Drive keeps its login in `~/.config/rmdrive/auth.json`.
 
 Your files now appear in `~/reMarkable`. Use `-v` or `-vv` to see what rM Drive
 is doing. To stop it, use the tray menu, or:
@@ -74,16 +74,32 @@ is doing. To stop it, use the tray menu, or:
 fusermount3 -u ~/reMarkable
 ```
 
-## Welcome and setup
+## The rM Drive app
 
-The first time rM Drive starts, it opens a welcome page in your browser. It
-explains what rM Drive does and lets you choose the main settings: how
-documents appear, backups, starting at login and how often to check for
-changes. Changes apply at once. Open it again with **Welcome & setup** in
-the tray menu.
+**rM Drive** in the app menu (or `rmdrive --app`) opens the rM Drive app, a
+window that fits in on GNOME and KDE. Opening it also starts rM Drive, if it
+isn't running yet.
 
-The page is served by rM Drive itself and only this computer can reach it. Its
-address holds a random key, and it stops after half an hour without use.
+The first time, it walks you through a short setup: what rM Drive does,
+connecting your reMarkable account with a one-time code, how documents
+appear, backups, and starting at login. **Run setup** on its Account page
+goes through it again.
+
+After that, it has a page for each part of rM Drive:
+
+- **Overview**: the folder, whether rM Drive is connected, **Sync now**,
+  **Back up now**, and a new version when there is one
+- **Documents**: how documents appear, how often to check the cloud, and how
+  strongly page templates show in PDFs
+- **Backups**: automatic backups, the backup folder, and **Back up now**
+- **General**: start at login, looking for updates, and how much space
+  opened documents may take
+- **Account**: logging out, and running the setup again
+
+Changes apply at once. The app talks to the running rM Drive over D-Bus; when
+rM Drive isn't running, it saves to `~/.config/rmdrive/config.ini`, and the
+changes apply at the next start. The app menu entry's **Open reMarkable
+folder** action goes straight to the files.
 
 ## Start at login
 
@@ -95,7 +111,7 @@ systemctl --user start rmdrive
 This sets up a systemd user service that mounts `~/reMarkable` when you log
 in and restarts rM Drive if it crashes. `rmdrive --autostart off` undoes it, and
 `journalctl --user -u rmdrive` shows its log. The **Start at login** switch in
-the tray menu does the same.
+the rM Drive app does the same.
 
 ## Logging out
 
@@ -105,7 +121,7 @@ rmdrive --logout
 
 This unmounts the folder, turns off start at login, and deletes the saved
 login and the cached file list (which contains your document names) from this
-computer. **Log out…** in the tray menu does the same, after asking for
+computer. **Log out…** on the rM Drive app's Account page does the same, after asking for
 confirmation. Using rM Drive again then needs a new one-time code.
 
 The reMarkable Cloud gives apps no way to log themselves out, so the computer
@@ -119,7 +135,8 @@ whether rM Drive is connected, busy or having trouble. Its menu:
 
 - **Open reMarkable folder** and **Sync now**
 - **Install update**, when a new version is available
-- **Settings**: how to show documents, **Start at login** and **Log out…**
+- **Backups**: automatic backups, the backup folder, **Back up now**
+- **Settings…**, which opens the rM Drive app
 - **Quit and unmount**
 
 rM Drive also shows notifications when uploads finish or fail, when a large
@@ -129,8 +146,8 @@ The icon works in KDE Plasma, XFCE, Cinnamon and most other desktops. GNOME
 needs the "AppIndicator and KStatusNotifierItem Support" extension (on Arch:
 `sudo pacman -S gnome-shell-extension-appindicator`). **We recommend installing
 it on GNOME**: the tray menu is how you reach the settings, backups, updates
-and quit. Without a tray icon, rM Drive opens the setup page every time it
-starts instead. Use `--no-tray` or `--no-notifications` to turn these off.
+and quit. Without a tray icon, rM Drive opens its app every time it starts
+instead. Use `--no-tray` or `--no-notifications` to turn these off.
 
 ## Updates
 
@@ -226,7 +243,7 @@ longest are removed first. Logging out deletes it.
 
 ## Settings
 
-Settings live in `~/.config/rmdrive/config.ini`. Run `rmdrive --write-config` to
+The [rM Drive app](#the-rm-drive-app) changes all of these. They live in `~/.config/rmdrive/config.ini`. Run `rmdrive --write-config` to
 create it with the defaults. Among them:
 
 | Section | Setting | Default | Meaning |

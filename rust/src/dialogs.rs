@@ -54,30 +54,6 @@ pub fn choose_folder(title: &str, start: &str) -> Option<String> {
     }
 }
 
-/// Ask a yes/no question.  True if confirmed, and also when there is no way
-/// to ask, since the user already chose the action.
-pub fn ask_question(text: &str) -> bool {
-    if !has_display() {
-        return true;
-    }
-    let cmd: Vec<String> = if use_kdialog() {
-        vec!["kdialog".into(), "--title".into(), "rM Drive".into(), "--warningyesno".into(), text.into()]
-    } else if which("zenity").is_some() {
-        vec![
-            "zenity".into(),
-            "--question".into(),
-            "--title=rM Drive".into(),
-            format!("--text={text}"),
-            "--width=420".into(),
-            "--ok-label=Log out".into(),
-            "--cancel-label=Cancel".into(),
-        ]
-    } else {
-        return true;
-    };
-    Command::new(&cmd[0]).args(&cmd[1..]).output().map(|o| o.status.success()).unwrap_or(false)
-}
-
 /// Open a file, folder or web address with the desktop's default program.
 /// An activation token lets a Wayland compositor raise the new window.
 pub fn open_path(path: &str, token: Option<&str>) {

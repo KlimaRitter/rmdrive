@@ -1,0 +1,134 @@
+//! The running rM Drive on the session bus, so the settings window (a
+//! separate process) can read and change its settings and start things.
+//! Settings travel as JSON (see app::settings_json).
+
+use std::sync::Arc;
+
+use serde_json::Value;
+
+use crate::app::App;
+
+pub const BUS_NAME: &str = "io.github.KlimaRitter.rmdrive";
+pub const OBJECT_PATH: &str = "/io/github/KlimaRitter/rmdrive";
+/// Owned by an open settings window, so only one opens.
+#[cfg(feature = "gui")]
+pub const WINDOW_BUS_NAME: &str = "io.github.KlimaRitter.rmdrive.Settings";
+
+struct SettingsService {
+    app: Arc<App>,
+}
+
+#[zbus::interface(name = "io.github.KlimaRitter.rmdrive.Settings")]
+impl SettingsService {
+    /// The settings and status, as JSON.
+    async fn get(&self) -> String {
+        self.app.current_settings().to_string()
+    }
+
+    /// Save and apply changes (a JSON object); returns the settings.
+    async fn save(&self, changes: &str) -> zbus::fdo::Result<String> {
+        let changes: Value = serde_json::from_str(changes)
+            .map_err(|e| zbus::fdo::Error::InvalidArgs(e.to_string()))?;
+        if !changes.is_object() {
+            return Err(zbus::fdo::Error::InvalidArgs("Send a JSON object".into()));
+        }
+        self.app
+            .apply_settings(&changes)
+            .await
+            .map(|v| v.to_string())
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
+    async fn sync_now(&self) {
+        let app = self.app.clone();
+        tokio::spawn(async move { app.fs.refresh().await });
+    }
+
+    async fn back_up_now(&self) {
+        let app = self.app.clone();
+        tokio::spawn(async move {
+            app.back_up_now(false).await;
+        });
+    }
+
+    async fn check_for_updates(&self) {
+        let app = self.app.clone();
+        tokio::spawn(async move {
+            app.check_updates_now(true).await;
+        });
+    }
+
+    async fn install_update(&self) {
+        let app = self.app.clone();
+        tokio::spawn(async move { app.install_update().await });
+    }
+
+    /// Log out; the caller has already asked the user.
+    async fn logout(&self) {
+        let app = self.app.clone();
+        tokio::spawn(async move { app.logout_confirmed().await });
+    }
+}
+
+/// What an open settings window offers on the bus: nothing yet, but owning
+/// its name keeps it to one window.
+#[cfg(feature = "gui")]
+pub struct Window;
+
+#[cfg(feature = "gui")]
+#[zbus::interface(name = "io.github.KlimaRitter.rmdrive.SettingsWindow")]
+impl Window {
+    #[zbus(property)]
+    fn open(&self) -> bool {
+        true
+    }
+}
+
+/// Offer the settings on the session bus.  Keep the connection to keep
+/// offering them; None if there is no session bus or another rM Drive has
+/// the name.
+pub async fn serve(app: Arc<App>) -> Option<zbus::Connection> {
+    let built = async {
+        zbus::connection::Builder::session()?
+            .name(BUS_NAME)?
+            .serve_at(OBJECT_PATH, SettingsService { app })?
+            .build()
+            .await
+    };
+    match built.await {
+        Ok(conn) => Some(conn),
+        Err(e) => {
+            log::info!("Settings not offered on the session bus ({e})");
+            None
+        }
+    }
+}
+
+#[cfg(feature = "gui")]
+#[zbus::proxy(
+    interface = "io.github.KlimaRitter.rmdrive.Settings",
+    default_service = "io.github.KlimaRitter.rmdrive",
+    default_path = "/io/github/KlimaRitter/rmdrive",
+    gen_blocking = false
+)]
+pub trait Settings {
+    fn get(&self) -> zbus::Result<String>;
+    fn save(&self, changes: &str) -> zbus::Result<String>;
+    fn sync_now(&self) -> zbus::Result<()>;
+    fn back_up_now(&self) -> zbus::Result<()>;
+    fn check_for_updates(&self) -> zbus::Result<()>;
+    fn install_update(&self) -> zbus::Result<()>;
+    fn logout(&self) -> zbus::Result<()>;
+}
+
+/// Whether an rM Drive is running and offering its settings.
+#[cfg(feature = "gui")]
+pub async fn running(conn: &zbus::Connection) -> bool {
+    match zbus::fdo::DBusProxy::new(conn).await {
+        Ok(dbus) => dbus
+            .name_has_owner(BUS_NAME.try_into().expect("valid name"))
+            .await
+            .unwrap_or(false),
+        Err(_) => false,
+    }
+}

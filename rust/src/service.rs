@@ -7,6 +7,7 @@ use crate::paths;
 
 pub const UNIT_NAME: &str = "rmdrive.service";
 const DESKTOP_FILE: &str = "rmdrive.desktop";
+
 const ICON: &[u8] = include_bytes!("../../rmdrive/icons/rmdrive.svg");
 
 pub fn unit_path() -> PathBuf {
@@ -139,26 +140,46 @@ const KEYWORDS_DE: &[&str] = &[
 ];
 
 pub fn desktop_entry_text() -> String {
+    let cmd = rmdrive_command();
+    // With the app window, the entry opens it (and it starts rM Drive);
+    // "Open folder" goes straight to the files
+    let (exec, extra) = if cfg!(feature = "gui") {
+        (
+            format!("{cmd} --app"),
+            format!(
+                "Actions=open-folder;
+
+[Desktop Action open-folder]
+Name=Open reMarkable folder
+Name[de]=reMarkable-Ordner öffnen
+Exec={cmd} --launch
+"
+            ),
+        )
+    } else {
+        (format!("{cmd} --launch"), String::new())
+    };
     format!(
         "[Desktop Entry]
 Type=Application
 Name=rM Drive
 GenericName=reMarkable Cloud
 GenericName[de]=reMarkable-Cloud
-Comment=Open the files in your reMarkable Cloud as a folder
-Comment[de]=Die Dateien deiner reMarkable-Cloud als Ordner öffnen
-Exec={} --launch
+Comment=Your reMarkable Cloud as a folder: setup, settings and backups
+Comment[de]=Deine reMarkable-Cloud als Ordner: Einrichtung, Einstellungen und Sicherungen
+Exec={exec}
 Icon=rmdrive
 Terminal=false
 Categories=Utility;FileTools;
 Keywords={};
 Keywords[de]={};
-StartupNotify=false
+StartupNotify={}
+StartupWMClass=rmdrive
 X-GNOME-UsesNotifications=true
-",
-        rmdrive_command(),
+{extra}",
         KEYWORDS.join(";"),
-        KEYWORDS_DE.join(";")
+        KEYWORDS_DE.join(";"),
+        cfg!(feature = "gui"),
     )
 }
 
