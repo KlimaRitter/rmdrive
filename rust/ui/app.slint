@@ -786,6 +786,68 @@ component AccountPage inherits Page {
 }
 
 
+// One recently opened document in a quiet list: click to report it.
+component RecentItem inherits Rectangle {
+    in property <ProblemItem> item;
+    callback clicked();
+    property <bool> broken: item.error != "";
+    height: layout.preferred-height;
+    border-radius: 6px;
+    background: touch.has-hover ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: "Report " + item.name;
+    accessible-description: item.error;
+    accessible-action-default => { if (Ctl.running) { root.clicked(); } }
+    touch := TouchArea {
+        enabled: Ctl.running;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    layout := VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 5px;
+        padding-bottom: 5px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.broken ? "\u{26A0}" : "";
+                width: 14px;
+                font-size: 13px;
+                color: Theme.bad;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: root.item.name;
+                font-size: 14px;
+                color: Theme.text;
+                overflow: elide;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: touch.has-hover ? "Report \u{203A}" : root.item.when;
+                font-size: 12px;
+                color: Theme.dim;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.broken: HorizontalLayout {
+            padding-left: 22px;
+            Text {
+                text: root.item.error;
+                font-size: 12px;
+                color: Theme.dim;
+                overflow: elide;
+            }
+        }
+    }
+}
+
 component ReportPage inherits Page {
     title: Ctl.report-step == 0 ? "Report a problem with a document" : Ctl.report-step == 1 ? "Report \u{201C}" + Ctl.report-name + "\u{201D}" : "Finish in your browser";
     lede: Ctl.report-step == 0 ? "rM Drive looks at the document, tries to draw it again, and opens a GitHub issue with what it found. You see everything before it's sent." : Ctl.report-step == 1 ? "Nothing is sent until you create the issue on GitHub." : "GitHub opened with the report filled in. Check it, then press \u{201C}Create\u{201D}.";
@@ -801,33 +863,28 @@ component ReportPage inherits Page {
     // Pick a document
     if Ctl.report-step == 0: Card {
         Row {
-            title: "Recently opened";
-            subtitle: Ctl.report-problems.length == 0 ? "Documents you open from the reMarkable folder show up here." : "Those marked \u{26A0} didn't open properly the last time.";
-        }
-
-        for p in Ctl.report-problems: VerticalLayout {
-            Divider { }
-            Row {
-                title: (p.error != "" ? "\u{26A0}  " : "") + p.name;
-                subtitle: p.error != "" ? p.error + " \u{00B7} " + p.when : "Opened " + p.when;
-                Button {
-                    text: "Report…";
-                    enabled: Ctl.running;
-                    clicked => { Ctl.report-pick(p.id); }
-                }
+            title: "Which document?";
+            subtitle: "Pick it in the reMarkable folder, or below if you opened it lately.";
+            Button {
+                text: "Choose…";
+                primary: true;
+                enabled: Ctl.running;
+                clicked => { Ctl.report-choose-file(); }
             }
         }
     }
 
-    if Ctl.report-step == 0: Card {
-        Row {
-            title: "Another document";
-            subtitle: "One that opens but looks wrong, for example: pick it in the reMarkable folder.";
-            Button {
-                text: "Choose…";
-                enabled: Ctl.running;
-                clicked => { Ctl.report-choose-file(); }
-            }
+    if Ctl.report-step == 0 && Ctl.report-problems.length > 0: VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: "Recently opened";
+            font-size: 13px;
+            color: Theme.dim;
+        }
+
+        for p in Ctl.report-problems: RecentItem {
+            item: p;
+            clicked => { Ctl.report-pick(p.id); }
         }
     }
 

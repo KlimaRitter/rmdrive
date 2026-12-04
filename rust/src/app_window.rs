@@ -701,7 +701,7 @@ fn open_report_page(ui: &AppWindow, shared: &Rc<Shared>) {
             .as_array()
             .into_iter()
             .flatten()
-            .take(8)
+            .take(5)
             .map(|p| {
                 let s = |k: &str| p[k].as_str().unwrap_or("").to_string();
                 (s("id"), s("name"), s("error"), s("when"))
