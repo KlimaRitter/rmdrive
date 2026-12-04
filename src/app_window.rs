@@ -753,7 +753,7 @@ fn report_pick(ui: &AppWindow, shared: &Rc<Shared>, target: String) {
     c.set_report_preview("".into());
     c.set_report_description("".into());
     c.set_report_include_name(false);
-    c.set_report_include_files(true);
+    c.set_report_include_files(false);
     let guess = std::path::Path::new(&target)
         .file_stem()
         .filter(|_| target.starts_with('/'))

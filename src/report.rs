@@ -266,22 +266,117 @@ fn human_size(bytes: usize) -> String {
     }
 }
 
-/// Replace the document's id and (unless it may be shown) its name.
+/// Shown in a report instead of the names of other documents and folders
+const OTHER_NAME: &str = "<other document>";
+
+/// Replace `needle` with `with` where it is a whole word (or starts or ends
+/// with something other than a letter or digit).
+fn replace_word(text: &str, needle: &str, with: &str) -> String {
+    if needle.is_empty() {
+        return text.to_string();
+    }
+    let starts_word = needle.chars().next().is_some_and(char::is_alphanumeric);
+    let ends_word = needle.chars().last().is_some_and(char::is_alphanumeric);
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find(needle) {
+        let before = rest[..i].chars().last().or_else(|| out.chars().last());
+        let after = rest[i + needle.len()..].chars().next();
+        let whole = !(starts_word && before.is_some_and(char::is_alphanumeric))
+            && !(ends_word && after.is_some_and(char::is_alphanumeric));
+        out.push_str(&rest[..i]);
+        out.push_str(if whole { with } else { needle });
+        rest = &rest[i + needle.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// What gives away whose computer and documents a report comes from: the
+/// document's id and name, the names of other documents and folders, the
+/// home folder, the user name and the computer's name.
+#[derive(Default)]
 struct Redact {
     id: String,
-    name: Option<String>,
+    /// Names to replace, longest first, with what replaces them
+    names: Vec<(String, &'static str)>,
+    home: Option<String>,
+    user: Option<String>,
+    host: Option<String>,
 }
 
 impl Redact {
+    fn new(id: &str, name: Option<&str>, others: impl IntoIterator<Item = String>) -> Redact {
+        let name = name.map(str::trim).filter(|n| !n.is_empty());
+        let mut names: Vec<(String, &'static str)> = others
+            .into_iter()
+            .filter(|o| o.trim().chars().count() >= 3 && Some(o.trim()) != name)
+            .map(|o| (o.trim().to_string(), OTHER_NAME))
+            .collect();
+        if let Some(n) = name {
+            names.push((n.to_string(), HIDDEN_NAME));
+        }
+        names.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0)));
+        names.dedup_by(|a, b| a.0 == b.0);
+        let home = paths::home().display().to_string();
+        let user = std::env::var("USER").ok().or_else(|| {
+            let home = paths::home();
+            home.file_name().map(|n| n.to_string_lossy().into_owned())
+        });
+        let host = std::fs::read_to_string("/proc/sys/kernel/hostname").ok().map(|h| h.trim().to_string());
+        Redact {
+            id: id.to_string(),
+            names,
+            home: Some(home).filter(|h| h.len() > 1),
+            user: user.filter(|u| u.chars().count() >= 3 && u != "root"),
+            host: host.filter(|h| h.chars().count() >= 3 && h != "localhost"),
+        }
+    }
+
     fn apply(&self, text: &str) -> String {
-        let mut text = text.replace(&self.id, "<doc>");
-        if let Some(n) = &self.name {
-            if !n.trim().is_empty() {
-                text = text.replace(n.as_str(), HIDDEN_NAME);
-            }
+        let mut text = text.to_string();
+        if let Some(home) = &self.home {
+            text = text.replace(home.as_str(), "~");
+        }
+        if !self.id.is_empty() {
+            text = text.replace(&self.id, "<doc>");
+        }
+        for (name, with) in &self.names {
+            text = replace_word(&text, name, with);
+        }
+        if let Some(user) = &self.user {
+            text = replace_word(&text, user, "<user>");
+        }
+        if let Some(host) = &self.host {
+            text = replace_word(&text, host, "<computer>");
         }
         text
     }
+
+    /// Whether a (redacted) line is about the document
+    fn is_about(line: &str) -> bool {
+        line.contains("<doc>") || line.contains(HIDDEN_NAME)
+    }
+}
+
+/// The names of every document and folder rM Drive knows of, and of those
+/// opened lately.
+fn known_names(tree: &Tree) -> Vec<String> {
+    let mut names: Vec<String> = recent().into_iter().map(|r| r.name).collect();
+    let mut todo = vec![crate::cloud::tree::ROOT_ID.to_string(), crate::cloud::tree::TRASH_ID.to_string()];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(id) = todo.pop() {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        for child in tree.children(&id) {
+            names.push(child.name());
+            if child.is_folder() {
+                todo.push(child.id.clone());
+            }
+        }
+    }
+    names
 }
 
 /// A report on one document, ready to show and send.
@@ -335,7 +430,7 @@ impl Report {
 /// The name is left out; see `Report::with_name`.
 pub async fn build(tree: &Arc<Tree>, item: &Item, mode: config::Mode) -> Report {
     let name = item.name();
-    let redact = Redact { id: item.id.clone(), name: Some(name.clone()) };
+    let redact = Redact::new(&item.id, Some(&name), known_names(tree));
     let last_problem = problems().into_iter().find(|p| p.id == item.id);
     let settings = config::load();
 
@@ -458,8 +553,8 @@ pub async fn build(tree: &Arc<Tree>, item: &Item, mode: config::Mode) -> Report 
         let lines = log_lines().lock().unwrap_or_else(|e| e.into_inner());
         lines
             .iter()
-            .filter(|l| l.contains(&item.id) || (!name.trim().is_empty() && l.contains(name.as_str())))
             .map(|l| redact.apply(l))
+            .filter(|l| Redact::is_about(l))
             .collect()
     };
 
@@ -570,10 +665,29 @@ mod tests {
 
     #[test]
     fn redacts_name_and_id() {
-        let r = Redact { id: "1234-5678".into(), name: Some("Diary".into()) };
+        let r = Redact::new("1234-5678", Some("Diary"), []);
         assert_eq!(r.apply("Failed to render Diary: 1234-5678/x.rm"), "Failed to render <document>: <doc>/x.rm");
-        let r = Redact { id: "1234-5678".into(), name: None };
+        let r = Redact::new("1234-5678", None, []);
         assert_eq!(r.apply("Failed to render Diary"), "Failed to render Diary");
+    }
+
+    #[test]
+    fn redacts_other_names_paths_and_the_user() {
+        let r = Redact {
+            home: Some("/home/erika".into()),
+            user: Some("erika".into()),
+            host: Some("erikas-laptop".into()),
+            ..Redact::new("id-1", Some("Notiz"), ["Notiz 2".to_string(), "Tax".to_string(), "ab".to_string()])
+        };
+        assert_eq!(r.apply("Opening Notiz 2"), "Opening <other document>");
+        assert_eq!(r.apply("Opening Notiz"), "Opening <document>");
+        assert_eq!(r.apply("Notizen and Taxes"), "Notizen and Taxes");
+        assert_eq!(
+            r.apply("Could not write /home/erika/rM Drive/Tax: erika@erikas-laptop"),
+            "Could not write ~/rM Drive/<other document>: <user>@<computer>"
+        );
+        assert!(!Redact::is_about(&r.apply("Opening Notiz 2")));
+        assert!(Redact::is_about(&r.apply("Moving Notiz to the trash")));
     }
 
     #[test]

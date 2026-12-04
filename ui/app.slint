@@ -120,7 +120,7 @@ export global Ctl {
     in property <string> report-preview;
     in-out property <string> report-description;
     in-out property <bool> report-include-name;
-    in-out property <bool> report-include-files: true;
+    in-out property <bool> report-include-files: false;
     in property <bool> report-files-ready;
     in property <string> report-files-text;
     callback open-report();
@@ -1113,7 +1113,7 @@ component ReportPage inherits Page {
         Divider { }
         Row {
             title: "Also attach the document's files";
-            subtitle: "Puts the reMarkable .zip and rM Drive's PDF in a folder for you to drag into the issue. The name, folder, dates, tags and page thumbnails are always removed, but your handwriting, typed text and PDF stay, and GitHub issues are public.";
+            subtitle: "Puts the reMarkable .zip and rM Drive's PDF in a folder for you to drag into the issue. The name, folder, dates, tags, thumbnails and hidden PDF details such as the author are always removed, but your handwriting, typed text and the pages stay, and GitHub issues are public.";
             Toggle {
                 accessible-name: "Also attach the document's files";
                 checked <=> Ctl.report-include-files;
