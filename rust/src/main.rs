@@ -245,6 +245,9 @@ async fn prompt_register_device(client: &Client) -> Result<(), CloudError> {
             // Offline: go on, and connect later
             Err(e) => {
                 log::warn!("Cannot reach the reMarkable Cloud: {e}");
+                if e.is_offline() {
+                    status().offline();
+                }
                 return Ok(());
             }
         }
@@ -417,19 +420,29 @@ fn launch(mountpoint: &std::path::Path) -> Option<i32> {
     None
 }
 
+/// How often to try again while offline
+const OFFLINE_RETRY_SECONDS: u64 = 30;
+
 /// Check the cloud for changes regularly, so they show up without waiting
 /// for someone to look.  The interval is read from the settings each time.
 async fn background_refresh(fs: Arc<fs::RmFs>) {
     loop {
         let seconds = config::refresh_seconds();
-        tokio::time::sleep(Duration::from_secs(seconds.unwrap_or(60))).await;
-        if seconds.is_none() {
+        // While offline, look again soon, so it reconnects by itself
+        let offline = status().is_offline();
+        let wait = if offline { OFFLINE_RETRY_SECONDS.min(seconds.unwrap_or(60)) } else { seconds.unwrap_or(60) };
+        tokio::time::sleep(Duration::from_secs(wait)).await;
+        if seconds.is_none() && !status().is_offline() {
             continue;
         }
         fs.tree.invalidate();
-        if fs.tree.get_by_id(ROOT_ID).await.is_ok() {
-            status().connected();
-            status().synced();
+        match fs.tree.get_by_id(ROOT_ID).await {
+            Ok(_) => {
+                status().connected();
+                status().synced();
+            }
+            Err(e) if e.is_offline() => status().offline(),
+            Err(e) => log::warn!("Background refresh failed: {e}"),
         }
     }
 }

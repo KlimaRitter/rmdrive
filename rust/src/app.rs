@@ -95,7 +95,8 @@ impl App {
         match self.tree.get_by_id(target).await {
             Ok(Some(item)) if !item.is_folder() => Ok(item),
             Ok(_) => Err("That document isn't in the cloud any more".into()),
-            Err(e) => Err(format!("Cannot reach the reMarkable Cloud: {e}")),
+            Err(e) if e.is_offline() => Err("rM Drive is offline".into()),
+            Err(e) => Err(format!("Problem with the reMarkable Cloud: {e}")),
         }
     }
 
@@ -335,6 +336,7 @@ impl App {
         v["status_state"] = json!(match state {
             crate::status::State::Ok => "ok",
             crate::status::State::Error => "error",
+            crate::status::State::Offline => "offline",
             _ => "busy",
         });
         v["update_available"] = json!(status().update().is_some());

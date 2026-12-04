@@ -1112,7 +1112,7 @@ component Brand inherits HorizontalLayout {
             }
 
             Text {
-                text: Ctl.running ? (Ctl.status-state == "ok" ? "Connected" : Ctl.status-state == "error" ? "Having trouble" : "Busy") : Ctl.starting ? "Starting…" : "Not running";
+                text: Ctl.running ? (Ctl.status-state == "ok" ? "Connected" : Ctl.status-state == "offline" ? "Offline" : Ctl.status-state == "error" ? "Having trouble" : "Busy") : Ctl.starting ? "Starting…" : "Not running";
                 font-size: 13px;
                 color: Theme.dim;
             }

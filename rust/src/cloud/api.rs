@@ -54,6 +54,10 @@ pub enum CloudError {
     Conflict,
     #[error("{0}")]
     Format(String),
+    /// No answer from the cloud at all: no network, DNS failure, timeout.
+    /// The detail is only for the log; users just see that we're offline.
+    #[error("You're offline")]
+    Offline(String),
 }
 
 impl CloudError {
@@ -65,6 +69,9 @@ impl CloudError {
             CloudError::Api { status, .. } => *status,
             _ => None,
         }
+    }
+    pub fn is_offline(&self) -> bool {
+        matches!(self, CloudError::Offline(_))
     }
 }
 
@@ -244,7 +251,10 @@ impl Client {
                 self.transport
                     .send(req)
                     .await
-                    .map_err(|e| CloudError::api(format!("{method} {url} failed: {e}")))?
+                    .map_err(|e| {
+                        log::debug!("{method} {url} failed: {e}");
+                        CloudError::Offline(e)
+                    })?
             };
             if resp.status == 429 && retries > 0 {
                 let delay = resp
@@ -477,5 +487,25 @@ mod tests {
     fn crc_matches_python() {
         // base64(crc32c(b"hello").to_bytes(4, 'big')) from the Python version
         assert_eq!(crc32c_b64(b"hello"), "mnG7TA==");
+    }
+
+    struct NoNetwork;
+    impl Transport for NoNetwork {
+        fn send(&self, _req: HttpRequest) -> BoxFuture<'_, std::result::Result<HttpResponse, String>> {
+            Box::pin(async { Err("error sending request for url (https://example.invalid/)".to_string()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn no_network_is_offline_without_the_url() {
+        let dir = std::env::temp_dir().join(format!("rmdrive-offline-test-{}", std::process::id()));
+        let client = Client::new(
+            crate::cloud::auth::AuthConfig::load(Some(dir.join("auth.json"))),
+            Arc::new(NoNetwork),
+            "example.invalid".into(),
+        );
+        let err = client.request("GET", "https://example.invalid/sync/v4/root", Vec::new(), Vec::new(), false).await.unwrap_err();
+        assert!(err.is_offline());
+        assert_eq!(err.to_string(), "You're offline");
     }
 }

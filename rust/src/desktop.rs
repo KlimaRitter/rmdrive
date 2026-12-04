@@ -21,6 +21,7 @@ const SYMBOLIC: &[(&str, &[u8])] = &[
     ("rmdrive-ok-symbolic.svg", include_bytes!("../../rmdrive/icons/rmdrive-ok-symbolic.svg")),
     ("rmdrive-busy-symbolic.svg", include_bytes!("../../rmdrive/icons/rmdrive-busy-symbolic.svg")),
     ("rmdrive-error-symbolic.svg", include_bytes!("../../rmdrive/icons/rmdrive-error-symbolic.svg")),
+    ("rmdrive-offline-symbolic.svg", include_bytes!("../../rmdrive/icons/rmdrive-offline-symbolic.svg")),
     ("rmdrive.svg", include_bytes!("../../rmdrive/icons/rmdrive.svg")),
 ];
 
@@ -29,6 +30,7 @@ fn menu_icon(name: &str) -> Vec<u8> {
         "status-ok" => include_bytes!("../../rmdrive/icons/menu/status-ok.png").to_vec(),
         "status-busy" => include_bytes!("../../rmdrive/icons/menu/status-busy.png").to_vec(),
         "status-error" => include_bytes!("../../rmdrive/icons/menu/status-error.png").to_vec(),
+        "status-offline" => include_bytes!("../../rmdrive/icons/menu/status-offline.png").to_vec(),
         "update" => include_bytes!("../../rmdrive/icons/menu/update.png").to_vec(),
         "check-update" => include_bytes!("../../rmdrive/icons/menu/check-update.png").to_vec(),
         _ => Vec::new(),
@@ -41,6 +43,7 @@ fn icon_name(state: State) -> &'static str {
         State::Ok => "rmdrive-ok-symbolic",
         State::Busy => "rmdrive-busy-symbolic",
         State::Error => "rmdrive-error-symbolic",
+        State::Offline => "rmdrive-offline-symbolic",
     }
 }
 
@@ -48,6 +51,7 @@ fn status_image(state: State) -> &'static str {
     match state {
         State::Ok => "status-ok",
         State::Error => "status-error",
+        State::Offline => "status-offline",
         State::Busy | State::Starting => "status-busy",
     }
 }
