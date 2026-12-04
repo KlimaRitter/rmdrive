@@ -330,6 +330,7 @@ impl App {
             _ => "busy",
         });
         v["update_available"] = json!(status().update().is_some());
+        v["problems"] = crate::report::problems_json();
         v
     }
 

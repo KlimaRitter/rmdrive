@@ -262,6 +262,7 @@ impl ksni::Tray for RmTray {
             .into(),
         );
         menu.push(item("Settings…", "emblem-system-symbolic", |_| open_app(token())));
+        menu.push(item("Report a problem…", "dialog-warning-symbolic", |_| open_report("", token())));
         menu.push(item("About rM Drive", "help-about-symbolic", |_| {
             crate::dialogs::open_path(crate::app::PROJECT_URL, token().as_deref())
         }));

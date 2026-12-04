@@ -441,6 +441,11 @@ impl RmFs {
         // Get the contents once, in anticipation of many reads
         if !self.lock().read_buffers.contains_key(&ino) {
             let node = self.get_by_id(&id).await?;
+            if let (Node::Cloud(item), true) = (&node, person) {
+                if !item.is_folder() {
+                    crate::report::opened(&item.id, &item.name());
+                }
+            }
             let key = self.cache_key(&node);
             let contents = if !person && matches!(node, Node::Cloud(_)) {
                 match self.at_hand(&node) {
@@ -597,6 +602,7 @@ impl RmFs {
             Node::Cloud(i) => i.clone(),
         };
         let name = item.name();
+        crate::report::trying(&item.id);
         let busy = status().busy(&format!("Opening {name}"));
         let mode = self.mode();
         let cloud_err = |e: CloudError| {

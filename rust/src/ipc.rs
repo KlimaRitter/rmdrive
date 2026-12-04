@@ -63,9 +63,10 @@ impl SettingsService {
         tokio::spawn(async move { app.install_update().await });
     }
 
-    /// Documents that recently didn't open, newest first, as JSON.
-    async fn problems(&self) -> String {
-        crate::report::problems_json().to_string()
+    /// Documents opened lately, newest first, as JSON; those whose last
+    /// open failed have an "error".
+    async fn recent(&self) -> String {
+        crate::report::recent_json().to_string()
     }
 
     /// A report on a document (its id, or a path in the folder), as JSON:
@@ -163,7 +164,7 @@ pub trait Settings {
     fn back_up_now(&self) -> zbus::Result<()>;
     fn check_for_updates(&self) -> zbus::Result<()>;
     fn install_update(&self) -> zbus::Result<()>;
-    fn problems(&self) -> zbus::Result<String>;
+    fn recent(&self) -> zbus::Result<String>;
     fn report(&self, target: &str) -> zbus::Result<String>;
     fn save_report_files(&self, id: &str) -> zbus::Result<String>;
     fn logout(&self) -> zbus::Result<()>;

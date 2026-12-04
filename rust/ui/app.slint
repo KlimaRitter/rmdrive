@@ -9,6 +9,8 @@ export struct ProblemItem {
     id: string,
     name: string,
     error: string,
+    // A word or two for the error, for a pill
+    label: string,
     when: string,
 }
 
@@ -105,6 +107,10 @@ export global Ctl {
     // Reporting a document (page 5): 0 pick one, 1 check and send,
     // 2 finish in the browser
     in property <[ProblemItem]> report-problems;
+    // The newest document that didn't open, for a banner on the Overview
+    in property <string> recent-problem-id;
+    in property <string> recent-problem-name;
+    in-out property <string> dismissed-problem-id;
     in-out property <int> report-step;
     in property <bool> report-loading;
     in property <string> report-name;
@@ -516,6 +522,21 @@ component OverviewPage inherits Page {
         }
     }
 
+    if Ctl.recent-problem-id != "" && Ctl.recent-problem-id != Ctl.dismissed-problem-id: Banner {
+        text: "\u{201C}" + Ctl.recent-problem-name + "\u{201D} didn't open properly. A report helps get it fixed.";
+        Button {
+            text: "Report\u{2026}";
+            primary: true;
+            clicked => { Ctl.report-pick(Ctl.recent-problem-id); }
+        }
+
+        LinkText {
+            text: "Dismiss";
+            vertical-alignment: center;
+            clicked => { Ctl.dismissed-problem-id = Ctl.recent-problem-id; }
+        }
+    }
+
     if Ctl.update-available: Banner {
         text: "A new version of rM Drive is available.";
         Button {
@@ -607,6 +628,7 @@ component DocumentsPage inherits Page {
             subtitle: "Send a report, so it can be fixed.";
             Button {
                 text: "Report a problem…";
+                primary: true;
                 clicked => { Ctl.open-report(); }
             }
         }
@@ -766,6 +788,68 @@ component AccountPage inherits Page {
 }
 
 
+// A small rounded label, like "No handwriting"
+component Pill inherits Rectangle {
+    in property <string> text;
+    height: 18px;
+    width: label.preferred-width + 14px;
+    border-radius: 9px;
+    background: Theme.bad-bg;
+    label := Text {
+        text: root.text;
+        font-size: 11px;
+        font-weight: 600;
+        color: Theme.bad;
+    }
+}
+
+// One recently opened document, as a line of a sublist: click to report it.
+component RecentItem inherits Rectangle {
+    in property <ProblemItem> item;
+    callback clicked();
+    height: 28px;
+    border-radius: 6px;
+    background: touch.has-hover ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: "Report " + item.name;
+    accessible-description: item.error;
+    accessible-action-default => { if (Ctl.running) { root.clicked(); } }
+    touch := TouchArea {
+        enabled: Ctl.running;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        Text {
+            text: root.item.name;
+            font-size: 13px;
+            color: Theme.text;
+            overflow: elide;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+
+        if root.item.label != "": VerticalLayout {
+            alignment: center;
+            Pill {
+                text: root.item.label;
+            }
+        }
+        Text {
+            width: 78px;
+            text: touch.has-hover ? "Report \u{203A}" : root.item.when;
+            font-size: 12px;
+            color: Theme.dim;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
 component ReportPage inherits Page {
     title: Ctl.report-step == 0 ? "Report a problem with a document" : Ctl.report-step == 1 ? "Report \u{201C}" + Ctl.report-name + "\u{201D}" : "Finish in your browser";
     lede: Ctl.report-step == 0 ? "rM Drive looks at the document, tries to draw it again, and opens a GitHub issue with what it found. You see everything before it's sent." : Ctl.report-step == 1 ? "Nothing is sent until you create the issue on GitHub." : "GitHub opened with the report filled in. Check it, then press \u{201C}Create\u{201D}.";
@@ -780,32 +864,45 @@ component ReportPage inherits Page {
 
     // Pick a document
     if Ctl.report-step == 0: Card {
-        if Ctl.report-problems.length == 0: Row {
-            title: "No document failed to open lately";
-            subtitle: "Documents that rM Drive couldn't open or draw show up here.";
-        }
-        for p[i] in Ctl.report-problems: VerticalLayout {
-            if i > 0: Divider { }
-            Row {
-                title: p.name;
-                subtitle: p.error + " \u{00B7} " + p.when;
-                Button {
-                    text: "Report…";
-                    enabled: Ctl.running;
-                    clicked => { Ctl.report-pick(p.id); }
-                }
-            }
-        }
-    }
-
-    if Ctl.report-step == 0: Card {
         Row {
-            title: "Another document";
-            subtitle: "One that opens but looks wrong, for example: pick it in the reMarkable folder.";
+            title: "Which document?";
+            subtitle: "Pick it in the reMarkable folder, or below if you opened it lately.";
             Button {
                 text: "Choose…";
+                primary: true;
                 enabled: Ctl.running;
                 clicked => { Ctl.report-choose-file(); }
+            }
+        }
+
+        // Recently opened, as a sublist of the choice above
+        if Ctl.report-problems.length > 0: HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 12px;
+            padding-bottom: 12px;
+            spacing: 10px;
+            Rectangle {
+                width: 2px;
+                border-radius: 1px;
+                background: Theme.line;
+            }
+
+            VerticalLayout {
+                spacing: 0;
+                Text {
+                    text: "RECENTLY OPENED";
+                    font-size: 11px;
+                    font-weight: 600;
+                    color: Theme.dim;
+                    letter-spacing: 0.6px;
+                    height: 20px;
+                    vertical-alignment: center;
+                }
+
+                for p in Ctl.report-problems: RecentItem {
+                    item: p;
+                    clicked => { Ctl.report-pick(p.id); }
+                }
             }
         }
     }
@@ -914,7 +1011,7 @@ component ReportPage inherits Page {
 
         BigButton {
             text: "Done";
-            clicked => { Ctl.page = 1; }
+            clicked => { Ctl.page = 0; }
         }
     }
 }
@@ -924,8 +1021,7 @@ component ReportPage inherits Page {
 component NavItem inherits Rectangle {
     in property <string> text;
     in property <int> index;
-    // The report page belongs to Documents
-    property <bool> selected: Ctl.page == index || (index == 1 && Ctl.page == 5);
+    property <bool> selected: Ctl.page == index;
     height: 36px;
     border-radius: 8px;
     background: selected ? Theme.soft : touch.has-hover ? Theme.soft.transparentize(0.5) : transparent;
@@ -933,7 +1029,15 @@ component NavItem inherits Rectangle {
     accessible-label: text;
     accessible-item-selectable: true;
     accessible-item-selected: selected;
-    accessible-action-default => { Ctl.page = index; }
+    accessible-action-default => { root.go(); }
+    function go() {
+        // The report page loads its list when it opens
+        if (root.index == 5) {
+            Ctl.open-report();
+        } else {
+            Ctl.page = root.index;
+        }
+    }
     Text {
         x: 12px;
         text: root.text;
@@ -954,7 +1058,7 @@ component NavItem inherits Rectangle {
 
     touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => { Ctl.page = root.index; }
+        clicked => { root.go(); }
     }
 }
 
@@ -1044,6 +1148,15 @@ component Sidebar inherits Rectangle {
 
         Rectangle {
             vertical-stretch: 1;
+        }
+
+        NavItem {
+            text: "\u{26A0}  Report a problem";
+            index: 5;
+        }
+
+        Rectangle {
+            height: 12px;
         }
 
         Text {
