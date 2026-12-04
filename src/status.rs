@@ -13,8 +13,12 @@ pub enum State {
     Starting,
     Ok,
     Busy,
+    /// No network: nothing is wrong, we'll reconnect when it's back
+    Offline,
     Error,
 }
+
+pub const OFFLINE_MESSAGE: &str = "Offline · will reconnect automatically";
 
 /// Don't repeat the same keyed notification more often than this
 const ERROR_REPEAT_SECONDS: u64 = 300;
@@ -123,7 +127,7 @@ impl Status {
     pub fn connected(&self) {
         let changed = {
             let mut i = self.lock();
-            if matches!(i.state, State::Starting | State::Error) {
+            if matches!(i.state, State::Starting | State::Error | State::Offline) {
                 i.state = State::Ok;
                 i.message = "Connected".into();
                 true
@@ -176,6 +180,40 @@ impl Status {
         self.bump();
         if notify {
             self.notify_keyed("rM Drive problem", message, true, None, Some(message));
+        }
+    }
+
+    /// The cloud can't be reached because there's no network.  Shown calmly,
+    /// and announced once when it happens rather than at every attempt.
+    pub fn offline(&self) {
+        let was = {
+            let mut i = self.lock();
+            let was = i.state;
+            i.state = State::Offline;
+            i.message = OFFLINE_MESSAGE.into();
+            was
+        };
+        if was == State::Offline {
+            return;
+        }
+        log::info!("Offline");
+        self.bump();
+        // Not at startup: there's nothing to interrupt yet, and the tray says it
+        if was != State::Starting {
+            self.notify_keyed("rM Drive is offline", "It will reconnect automatically.", false, None, Some("offline"));
+        }
+    }
+
+    pub fn is_offline(&self) -> bool {
+        self.lock().state == State::Offline
+    }
+
+    /// A failed cloud request: offline, or a real problem.
+    pub fn cloud_error(&self, e: &crate::cloud::api::CloudError, notify: bool) {
+        if e.is_offline() {
+            self.offline();
+        } else {
+            self.error(&format!("Problem with the reMarkable Cloud: {e}"), notify);
         }
     }
 
@@ -250,8 +288,8 @@ impl Status {
     /// (state, one-line description) as shown in the tray.
     pub fn summary(&self) -> (State, String) {
         let i = self.lock();
-        if i.state == State::Error {
-            return (State::Error, i.message.clone());
+        if matches!(i.state, State::Error | State::Offline) {
+            return (i.state, i.message.clone());
         }
         if let Some(t) = i.tasks.values().next() {
             return (State::Busy, t.clone());
@@ -283,4 +321,28 @@ pub fn ago(stamp: f64) -> String {
         .to_offset(offset);
     dt.format(time::macros::format_description!("[day] [month repr:short] [year]"))
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_is_calm_and_announced_once() {
+        let s = status();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        s.set_notifier(Some(tx));
+        s.connected();
+        s.offline();
+        s.offline();
+        s.offline();
+        assert_eq!(s.summary(), (State::Offline, OFFLINE_MESSAGE.to_string()));
+        let n = rx.try_recv().expect("one notification");
+        assert!(!n.urgent);
+        assert!(!n.body.contains("http"));
+        assert!(rx.try_recv().is_err(), "repeated offline polls must not notify again");
+        s.connected();
+        assert_eq!(s.summary().0, State::Ok);
+        s.set_notifier(None);
+    }
 }

@@ -214,8 +214,10 @@ impl RmFs {
                 Ok(Node::Cloud(item))
             }
             Err(e) => {
-                log::error!("Could not get file list from cloud: {e}");
-                status().error(&format!("Cannot reach the reMarkable Cloud: {e}"), true);
+                if !e.is_offline() {
+                    log::error!("Could not get file list from cloud: {e}");
+                }
+                status().cloud_error(&e, true);
                 Err(Errno::from_i32(libc::EREMOTEIO))
             }
             Ok(None) => {
@@ -606,6 +608,12 @@ impl RmFs {
         let busy = status().busy(&format!("Opening {name}"));
         let mode = self.mode();
         let cloud_err = |e: CloudError| {
+            if e.is_offline() {
+                // Not a broken document: nothing to report
+                status().offline();
+                status().notify_keyed(&format!("Can't open {name}"), "rM Drive is offline.", false, None, Some(&format!("offline {}", item.id)));
+                return Errno::from_i32(libc::EREMOTEIO);
+            }
             log::error!("Could not download {name}: {e}");
             crate::report::problem(&item.id, &name, &format!("Could not download it: {e}"));
             status().notify_report(&format!("Could not download {name}"), &e.to_string(), &format!("download {}", item.id), &item.id);
@@ -803,6 +811,9 @@ impl RmFs {
                 }
                 Err(ImportError::Cloud(e)) => {
                     log::error!("API Error: {e}");
+                    if e.is_offline() {
+                        status().offline();
+                    }
                     status().notify_keyed(&format!("Upload failed: {name}"), &e.to_string(), true, None, None);
                     Err(Errno::from_i32(libc::EREMOTEIO))
                 }
@@ -820,6 +831,9 @@ impl RmFs {
             }
             Err(e) => {
                 log::error!("API Error: {e}");
+                if e.is_offline() {
+                    status().offline();
+                }
                 status().notify_keyed(&format!("Upload failed: {name}"), &e.to_string(), true, None, None);
                 Err(Errno::from_i32(libc::EREMOTEIO))
             }
