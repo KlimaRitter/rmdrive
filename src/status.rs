@@ -253,7 +253,7 @@ impl Status {
     /// A notification about a document that didn't open, with a button to
     /// report it.
     pub fn notify_report(&self, title: &str, body: &str, key: &str, doc_id: &str) {
-        let action = (format!("{}{doc_id}", crate::report::ACTION_PREFIX), "Report…".to_string());
+        let action = (format!("{}{doc_id}", crate::report::ACTION_PREFIX), "Report broken file…".to_string());
         self.notify_with_action(title, body, false, None, Some(key), Some(action))
     }
 

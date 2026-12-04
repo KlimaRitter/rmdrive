@@ -1,4 +1,9 @@
-# rM Drive
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/rmdrive-wortmarke-dunkel.gif">
+    <img src="docs/brand/rmdrive-wortmarke-hell.gif" alt="rM Drive" width="440">
+  </picture>
+</h1>
 
 **Your reMarkable Cloud as an ordinary folder on your Linux computer.**
 Moving files to and from your tablet is as easy as with a USB stick.
@@ -105,7 +110,7 @@ backups, settings, known limitations and troubleshooting.
 
 Please open an [issue](https://github.com/KlimaRitter/rmdrive/issues/new/choose).
 For a document that doesn't open or looks wrong, the app can write the report
-for you (*Report a problem…* in the tray menu or the app's sidebar);
+for you (*Report a broken file…* in the tray menu or the app's sidebar);
 see the [manual](docs/manual.md#reporting-problems). If a document looks different from the tablet, the
 [manual](docs/manual.md#reporting-problems) explains which three files to
 attach so the difference can be measured exactly.
