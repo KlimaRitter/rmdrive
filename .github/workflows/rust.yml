@@ -5,15 +5,51 @@ name: Build
 # follows.  They are built against glibc 2.28 with cargo-zigbuild, so they
 # run on every current distribution and can load the desktop's libraries
 # for the settings window (a static musl binary can't).
+#
+# Tests and the release build run as separate jobs, in parallel, each with
+# its own cache: they compile every dependency with different settings, so
+# one cache can't serve both.  The release build always redoes the full LTO
+# step (about 3 minutes), cache or not.
 
 on:
   push:
+    branches: [master]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to the same pull request cancels the run it replaces.
+# Runs on master always finish, so every commit there is released.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
+  test:
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: test-${{ matrix.arch }}
+      - run: cargo test
+      - name: Builds without the settings window too
+        run: cargo check --no-default-features
+
   build:
     strategy:
       matrix:
@@ -35,10 +71,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-          key: ${{ matrix.arch }}
-      - run: cargo test
-      - name: Builds without the settings window too
-        run: cargo check --no-default-features
+          key: release-${{ matrix.arch }}
       - run: cargo zigbuild --release --target ${{ matrix.arch }}-unknown-linux-gnu.2.28
       - name: Check that it runs and links only libc
         run: |
@@ -53,7 +86,7 @@ jobs:
           path: rust/rmdrive-${{ matrix.arch }}
 
   release:
-    needs: build
+    needs: [test, build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
