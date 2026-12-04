@@ -677,7 +677,10 @@ fn connect_callbacks(ui: &AppWindow, shared: &Rc<Shared>) {
                             "That code didn't work. Codes can only be used once and expire quickly: please get a new one."
                                 .into(),
                         ),
-                        Err(e) => c.set_code_error(format!("Could not reach the reMarkable Cloud: {e}").into()),
+                        Err(e) if e.is_offline() => c.set_code_error(
+                            "This computer is offline. Connect to the internet and try again.".into(),
+                        ),
+                        Err(e) => c.set_code_error(format!("Problem with the reMarkable Cloud: {e}").into()),
                     }
                 });
             });
