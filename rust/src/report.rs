@@ -129,8 +129,25 @@ pub fn problems() -> Vec<Problem> {
         .collect()
 }
 
+/// A word or two for what went wrong, for a small label.
+pub fn short_error(error: &str) -> &'static str {
+    if error.contains("handwriting could not be drawn") {
+        "No handwriting"
+    } else if error.starts_with("Could not download") || error.contains("Cloud") {
+        "Download failed"
+    } else {
+        "Didn't open"
+    }
+}
+
 fn entry_json(id: &str, name: &str, error: Option<&str>, when: f64) -> Value {
-    json!({"id": id, "name": name, "error": error.unwrap_or(""), "when": ago(when)})
+    json!({
+        "id": id,
+        "name": name,
+        "error": error.unwrap_or(""),
+        "label": error.map(short_error).unwrap_or(""),
+        "when": ago(when),
+    })
 }
 
 /// Recently opened documents, newest first, as JSON for the app window;

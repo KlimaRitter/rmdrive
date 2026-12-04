@@ -697,23 +697,24 @@ fn open_report_page(ui: &AppWindow, shared: &Rc<Shared>) {
     shared.rt.spawn(async move {
         let list = async { SettingsProxy::new(&conn).await?.recent().await }.await;
         let list: Value = list.ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
-        let items: Vec<(String, String, String, String)> = list
+        let items: Vec<(String, String, String, String, String)> = list
             .as_array()
             .into_iter()
             .flatten()
             .take(5)
             .map(|p| {
                 let s = |k: &str| p[k].as_str().unwrap_or("").to_string();
-                (s("id"), s("name"), s("error"), s("when"))
+                (s("id"), s("name"), s("error"), s("label"), s("when"))
             })
             .collect();
         let _ = weak.upgrade_in_event_loop(move |ui| {
             let items: Vec<ProblemItem> = items
                 .into_iter()
-                .map(|(id, name, error, when)| ProblemItem {
+                .map(|(id, name, error, label, when)| ProblemItem {
                     id: id.into(),
                     name: name.into(),
                     error: error.into(),
+                    label: label.into(),
                     when: when.into(),
                 })
                 .collect();

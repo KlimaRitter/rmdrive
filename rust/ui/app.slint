@@ -9,6 +9,8 @@ export struct ProblemItem {
     id: string,
     name: string,
     error: string,
+    // A word or two for the error, for a pill
+    label: string,
     when: string,
 }
 
@@ -786,12 +788,26 @@ component AccountPage inherits Page {
 }
 
 
-// One recently opened document in a quiet list: click to report it.
+// A small rounded label, like "No handwriting"
+component Pill inherits Rectangle {
+    in property <string> text;
+    height: 18px;
+    width: label.preferred-width + 14px;
+    border-radius: 9px;
+    background: Theme.bad-bg;
+    label := Text {
+        text: root.text;
+        font-size: 11px;
+        font-weight: 600;
+        color: Theme.bad;
+    }
+}
+
+// One recently opened document, as a line of a sublist: click to report it.
 component RecentItem inherits Rectangle {
     in property <ProblemItem> item;
     callback clicked();
-    property <bool> broken: item.error != "";
-    height: layout.preferred-height;
+    height: 28px;
     border-radius: 6px;
     background: touch.has-hover ? Theme.soft : transparent;
     accessible-role: button;
@@ -804,46 +820,32 @@ component RecentItem inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
-    layout := VerticalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        padding-top: 5px;
-        padding-bottom: 5px;
-        HorizontalLayout {
-            spacing: 8px;
-            Text {
-                text: root.broken ? "\u{26A0}" : "";
-                width: 14px;
-                font-size: 13px;
-                color: Theme.bad;
-                vertical-alignment: center;
-            }
-
-            Text {
-                text: root.item.name;
-                font-size: 14px;
-                color: Theme.text;
-                overflow: elide;
-                horizontal-stretch: 1;
-                vertical-alignment: center;
-            }
-
-            Text {
-                text: touch.has-hover ? "Report \u{203A}" : root.item.when;
-                font-size: 12px;
-                color: Theme.dim;
-                vertical-alignment: center;
-            }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        Text {
+            text: root.item.name;
+            font-size: 13px;
+            color: Theme.text;
+            overflow: elide;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
         }
 
-        if root.broken: HorizontalLayout {
-            padding-left: 22px;
-            Text {
-                text: root.item.error;
-                font-size: 12px;
-                color: Theme.dim;
-                overflow: elide;
+        if root.item.label != "": VerticalLayout {
+            alignment: center;
+            Pill {
+                text: root.item.label;
             }
+        }
+        Text {
+            width: 78px;
+            text: touch.has-hover ? "Report \u{203A}" : root.item.when;
+            font-size: 12px;
+            color: Theme.dim;
+            horizontal-alignment: right;
+            vertical-alignment: center;
         }
     }
 }
@@ -872,19 +874,36 @@ component ReportPage inherits Page {
                 clicked => { Ctl.report-choose-file(); }
             }
         }
-    }
 
-    if Ctl.report-step == 0 && Ctl.report-problems.length > 0: VerticalLayout {
-        spacing: 2px;
-        Text {
-            text: "Recently opened";
-            font-size: 13px;
-            color: Theme.dim;
-        }
+        // Recently opened, as a sublist of the choice above
+        if Ctl.report-problems.length > 0: HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 12px;
+            padding-bottom: 12px;
+            spacing: 10px;
+            Rectangle {
+                width: 2px;
+                border-radius: 1px;
+                background: Theme.line;
+            }
 
-        for p in Ctl.report-problems: RecentItem {
-            item: p;
-            clicked => { Ctl.report-pick(p.id); }
+            VerticalLayout {
+                spacing: 0;
+                Text {
+                    text: "RECENTLY OPENED";
+                    font-size: 11px;
+                    font-weight: 600;
+                    color: Theme.dim;
+                    letter-spacing: 0.6px;
+                    height: 20px;
+                    vertical-alignment: center;
+                }
+
+                for p in Ctl.report-problems: RecentItem {
+                    item: p;
+                    clicked => { Ctl.report-pick(p.id); }
+                }
+            }
         }
     }
 
