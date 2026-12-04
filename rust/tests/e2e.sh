@@ -41,6 +41,21 @@ echo annot > "$M/.mode"
 check "backup" "test -f '$WORK/backup/.rmdrive-backup.json' && test -f '$WORK/backup/Sketch.zip' && test -f '$WORK/backup/Projects/Paper.zip'"
 "$BIN" --backup "$WORK/backup" > "$WORK/backup.log" 2>&1
 check "backup is incremental" "grep -q '0 saved, 4 unchanged' '$WORK/backup.log'"
+# Reporting a document (over the session bus, as the app window does; run
+# this script under dbus-run-session to include these)
+if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    call() { busctl --user --json=short call io.github.KlimaRitter.rmdrive /io/github/KlimaRitter/rmdrive io.github.KlimaRitter.rmdrive.Settings "$@"; }
+    field() { $PYTHON -c "import json,sys; print(json.loads(json.load(sys.stdin)['data'][0])$1)"; }
+    call Report s "$M/Sketch.pdf" > "$WORK/report.json" 2>&1
+    check "report draws the document again" "field \"['details']\" < '$WORK/report.json' | grep -q '^OK: 1 page,'"
+    check "report leaves out the name" "! field \"['details']+''.join(json.loads(json.load(open('$WORK/report.json'))['data'][0])['log'])\" < '$WORK/report.json' | grep -q Sketch"
+    check "report lists page formats" "field \"['details']\" < '$WORK/report.json' | grep -q '| v6 |'"
+    ID=$(field "['id']" < "$WORK/report.json")
+    call SaveReportFiles s "$ID" > "$WORK/files.json" 2>&1
+    FILES=$($PYTHON -c "import json,sys; print(json.load(sys.stdin)['data'][0])" < "$WORK/files.json")
+    check "report files saved" "test -f '$FILES/document.zip' && head -c 5 '$FILES/rmdrive.pdf' | grep -q '%PDF-'"
+    check "report files anonymised" "! unzip -p '$FILES/document.zip' '*.metadata' | grep -q Sketch"
+fi
 # (The fake cloud names each blob after its last upload, so the copies
 # uploaded below would stop the originals from downloading: back up first.)
 mkdir "$M/New"
@@ -61,6 +76,9 @@ mv "$M/Paper.pdf" "$M/.Trash-0/files/Paper.pdf"
 check "desktop trash moves to trash" "ls '$M/.trash' | grep -qx Paper.pdf"
 check "desktop trash hidden" "! ls -a '$M' | grep -q Trash-0"
 check "rmdir refuses non-empty" "! rmdir '$M/New' 2>/dev/null"
+if [ -n "${FILES:-}" ]; then
+    check "anonymised zip still imports" "cp '$FILES/document.zip' '$M/New/Reported.zip' && wait_for \"ls '$M/New' | grep -qx Reported.pdf\""
+fi
 kill -USR1 $SERVER; sleep 1
 check "cloud consistent" "grep -q '\"Copy\"' '$STATE_FILE'"
 kill -TERM $RMDRIVE; sleep 1

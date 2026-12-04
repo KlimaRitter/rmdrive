@@ -822,6 +822,13 @@ impl Tree {
             Err(e) => {
                 if let Some(b) = base {
                     log::error!("Failed to render annotations of {name} ({e}); showing it without them");
+                    crate::report::problem(&item.id, &name, &format!("The handwriting could not be drawn, so it opened without it: {e}"));
+                    crate::status::status().notify_report(
+                        &format!("\"{name}\" opened without its handwriting"),
+                        "The handwriting could not be drawn.",
+                        &format!("annotations {}", item.id),
+                        &item.id,
+                    );
                     return Ok(b);
                 }
                 return Err(AnnotatedError::Render(format!("Failed to render {name}: {e}")));

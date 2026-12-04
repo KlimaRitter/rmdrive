@@ -2,7 +2,15 @@
 // sidebar with short pages.  It looks like the former welcome page: warm
 // paper colours and dark accents, in light and dark.
 
-import { Button, ComboBox, LineEdit, ScrollView, Palette } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, ScrollView, TextEdit, Palette } from "std-widgets.slint";
+
+// A document that recently didn't open
+export struct ProblemItem {
+    id: string,
+    name: string,
+    error: string,
+    when: string,
+}
 
 export struct ModeChoice {
     value: string,
@@ -93,6 +101,25 @@ export global Ctl {
     callback dismiss-error();
     callback connect(string);
     callback finish-setup();
+
+    // Reporting a document (page 5): 0 pick one, 1 check and send,
+    // 2 finish in the browser
+    in property <[ProblemItem]> report-problems;
+    in-out property <int> report-step;
+    in property <bool> report-loading;
+    in property <string> report-name;
+    in property <string> report-preview;
+    in-out property <string> report-description;
+    in-out property <bool> report-include-name;
+    in-out property <bool> report-include-files;
+    in property <bool> report-files-ready;
+    in property <string> report-files-text;
+    callback open-report();
+    callback report-pick(string);
+    callback report-choose-file();
+    callback report-preview-changed();
+    callback report-send();
+    callback report-show-files();
 }
 
 // An on/off switch.
@@ -573,6 +600,17 @@ component DocumentsPage inherits Page {
             }
         }
     }
+
+    Card {
+        Row {
+            title: "A document doesn't open or looks wrong?";
+            subtitle: "Send a report, so it can be fixed.";
+            Button {
+                text: "Report a problem…";
+                clicked => { Ctl.open-report(); }
+            }
+        }
+    }
 }
 
 component BackupsPage inherits Page {
@@ -727,12 +765,167 @@ component AccountPage inherits Page {
     }
 }
 
+
+component ReportPage inherits Page {
+    title: Ctl.report-step == 0 ? "Report a problem with a document" : Ctl.report-step == 1 ? "Report \u{201C}" + Ctl.report-name + "\u{201D}" : "Finish in your browser";
+    lede: Ctl.report-step == 0 ? "rM Drive looks at the document, tries to draw it again, and opens a GitHub issue with what it found. You see everything before it's sent." : Ctl.report-step == 1 ? "Nothing is sent until you create the issue on GitHub." : "GitHub opened with the report filled in. Check it, then press \u{201C}Create\u{201D}.";
+
+    if !Ctl.running && Ctl.report-step < 2: Banner {
+        text: "rM Drive needs to be running to look at documents.";
+        if !Ctl.starting: Button {
+            text: "Start rM Drive";
+            clicked => { Ctl.start-rmdrive(); }
+        }
+    }
+
+    // Pick a document
+    if Ctl.report-step == 0: Card {
+        if Ctl.report-problems.length == 0: Row {
+            title: "No document failed to open lately";
+            subtitle: "Documents that rM Drive couldn't open or draw show up here.";
+        }
+        for p[i] in Ctl.report-problems: VerticalLayout {
+            if i > 0: Divider { }
+            Row {
+                title: p.name;
+                subtitle: p.error + " \u{00B7} " + p.when;
+                Button {
+                    text: "Report…";
+                    enabled: Ctl.running;
+                    clicked => { Ctl.report-pick(p.id); }
+                }
+            }
+        }
+    }
+
+    if Ctl.report-step == 0: Card {
+        Row {
+            title: "Another document";
+            subtitle: "One that opens but looks wrong, for example: pick it in the reMarkable folder.";
+            Button {
+                text: "Choose…";
+                enabled: Ctl.running;
+                clicked => { Ctl.report-choose-file(); }
+            }
+        }
+    }
+
+    // Check and send
+    if Ctl.report-step == 1: VerticalLayout {
+        spacing: 8px;
+        Text {
+            text: "What's wrong?";
+            font-size: 15px;
+            font-weight: 600;
+            color: Theme.text;
+        }
+
+        TextEdit {
+            height: 84px;
+            wrap: word-wrap;
+            text <=> Ctl.report-description;
+            placeholder-text: "For example: page 3 is blank, or the highlighter is in the wrong place.";
+            accessible-label: "What's wrong?";
+        }
+    }
+
+    if Ctl.report-step == 1: Card {
+        Row {
+            title: "Include the document's name";
+            subtitle: "Otherwise it shows as <document>.";
+            Toggle {
+                accessible-name: "Include the document's name";
+                checked <=> Ctl.report-include-name;
+                toggled => { Ctl.report-preview-changed(); }
+            }
+        }
+
+        Divider { }
+        Row {
+            title: "Also attach the document's files";
+            subtitle: "Puts the reMarkable .zip and rM Drive's PDF in a folder for you to drag into the issue. The name, folder, dates, tags and page thumbnails are always removed, but your handwriting, typed text and PDF stay, and GitHub issues are public.";
+            Toggle {
+                accessible-name: "Also attach the document's files";
+                checked <=> Ctl.report-include-files;
+            }
+        }
+    }
+
+    if Ctl.report-step == 1: VerticalLayout {
+        spacing: 8px;
+        Text {
+            text: Ctl.report-loading ? "Looking at the document and drawing it again\u{2026}" : "Sent along with what you wrote:";
+            font-size: 13px;
+            color: Theme.dim;
+        }
+
+        if !Ctl.report-loading: TextEdit {
+            height: 150px;
+            read-only: true;
+            font-size: 12px;
+            text: Ctl.report-preview;
+            accessible-label: "What gets sent";
+        }
+    }
+
+    if Ctl.report-step == 1: HorizontalLayout {
+        spacing: 12px;
+        BigButton {
+            text: "\u{2039} Back";
+            primary: false;
+            clicked => { Ctl.report-step = 0; }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        BigButton {
+            text: "Open on GitHub";
+            enabled: !Ctl.report-loading && Ctl.report-preview != "";
+            clicked => { Ctl.report-send(); }
+        }
+    }
+
+    // Done here
+    if Ctl.report-step == 2 && Ctl.report-include-files: Card {
+        Row {
+            title: Ctl.report-files-ready ? "Drag the files into the issue" : "Getting the files\u{2026}";
+            subtitle: Ctl.report-files-text;
+            Button {
+                text: "Show files";
+                enabled: Ctl.report-files-ready;
+                clicked => { Ctl.report-show-files(); }
+            }
+        }
+    }
+
+    if Ctl.report-step == 2: HorizontalLayout {
+        spacing: 12px;
+        BigButton {
+            text: "Report another";
+            primary: false;
+            clicked => { Ctl.open-report(); }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        BigButton {
+            text: "Done";
+            clicked => { Ctl.page = 1; }
+        }
+    }
+}
+
 // The sidebar -------------------------------------------------------------------
 
 component NavItem inherits Rectangle {
     in property <string> text;
     in property <int> index;
-    property <bool> selected: Ctl.page == index;
+    // The report page belongs to Documents
+    property <bool> selected: Ctl.page == index || (index == 1 && Ctl.page == 5);
     height: 36px;
     border-radius: 8px;
     background: selected ? Theme.soft : touch.has-hover ? Theme.soft.transparentize(0.5) : transparent;
@@ -1255,6 +1448,7 @@ export component AppWindow inherits Window {
             if Ctl.page == 2: BackupsPage { }
             if Ctl.page == 3: GeneralPage { }
             if Ctl.page == 4: AccountPage { }
+            if Ctl.page == 5: ReportPage { }
         }
     }
 

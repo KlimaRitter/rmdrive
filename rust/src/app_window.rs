@@ -16,7 +16,8 @@ use serde_json::{json, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 
 use crate::app::{self, MODES, REFRESH_CHOICES};
-use crate::ipc::{self, SettingsProxy};
+use crate::ipc::{self, SettingsProxy, WindowRemoteProxy};
+use crate::report::Report;
 use crate::{config, dialogs, migrate, paths, service};
 
 slint::include_modules!();
@@ -50,6 +51,11 @@ struct Shared {
     running: RefCell<Option<bool>>,
     started_at: RefCell<Option<std::time::Instant>>,
     notice_timer: slint::Timer,
+    /// The report being written: (it, the document's name)
+    report: RefCell<Option<(Report, String)>>,
+    report_folder: RefCell<Option<PathBuf>>,
+    /// Counts reports asked for, so a late answer to an earlier one is dropped
+    report_seq: RefCell<u64>,
 }
 
 thread_local! {
@@ -66,7 +72,13 @@ fn ctl(ui: &AppWindow) -> Ctl<'_> {
 }
 
 pub fn run() -> i32 {
-    match std::panic::catch_unwind(run_window) {
+    run_report(None)
+}
+
+/// Open the window; with a document (id or path in the folder), on the
+/// page that reports it.
+pub fn run_report(report: Option<String>) -> i32 {
+    match std::panic::catch_unwind(move || run_window(report)) {
         Ok(code) => code,
         Err(_) => {
             eprintln!("Could not open the rM Drive window.");
@@ -76,7 +88,7 @@ pub fn run() -> i32 {
     }
 }
 
-fn run_window() -> i32 {
+fn run_window(report: Option<String>) -> i32 {
     let rt = match tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() {
         Ok(rt) => rt,
         Err(e) => {
@@ -86,8 +98,10 @@ fn run_window() -> i32 {
     };
     // Owning the window's bus name keeps it to one window: if another has
     // it, that window is open already
+    let (show_report, report_requests) = std::sync::mpsc::channel::<String>();
     let conn = rt.block_on(async {
-        let conn = match zbus::connection::Builder::session().and_then(|b| b.serve_at(ipc::OBJECT_PATH, ipc::Window)) {
+        let window = ipc::Window { show_report };
+        let conn = match zbus::connection::Builder::session().and_then(|b| b.serve_at(ipc::OBJECT_PATH, window)) {
             Ok(builder) => builder.build().await,
             Err(e) => Err(e),
         };
@@ -109,6 +123,18 @@ fn run_window() -> i32 {
         }
     });
     let Ok(conn) = conn else {
+        // Ask the open window to show the report instead
+        if let Some(target) = &report {
+            let asked = rt.block_on(async {
+                let conn = zbus::Connection::session().await?;
+                WindowRemoteProxy::new(&conn).await?.show_report(target).await
+            });
+            if let Err(e) = asked {
+                eprintln!("rM Drive is open already, but didn't answer: {e}");
+                return 1;
+            }
+            return 0;
+        }
         eprintln!("rM Drive is open already.");
         return 0;
     };
@@ -136,6 +162,9 @@ fn run_window() -> i32 {
         running: RefCell::new(None),
         started_at: RefCell::new(None),
         notice_timer: slint::Timer::default(),
+        report: RefCell::new(None),
+        report_folder: RefCell::new(None),
+        report_seq: RefCell::new(0),
     });
     SHARED.with(|s| *s.borrow_mut() = Some(shared.clone()));
 
@@ -167,6 +196,26 @@ fn run_window() -> i32 {
         start(&ui, &shared);
     }
     refresh(&ui, &shared, true);
+    if let Some(target) = report {
+        if logged_in {
+            c.set_setup(false);
+            report_pick(&ui, &shared, target);
+        }
+    }
+    // Reports asked for by a notification or `rmdrive --report` while open
+    let report_poll = slint::Timer::default();
+    {
+        let (weak, shared) = (ui.as_weak(), shared.clone());
+        report_poll.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
+            while let Ok(target) = report_requests.try_recv() {
+                if let Some(ui) = weak.upgrade() {
+                    ctl(&ui).set_setup(false);
+                    report_pick(&ui, &shared, target);
+                    let _ = ui.window().show();
+                }
+            }
+        });
+    }
     let poll = slint::Timer::default();
     {
         let (weak, shared) = (ui.as_weak(), shared.clone());
@@ -178,6 +227,7 @@ fn run_window() -> i32 {
     }
     let result = ui.run();
     drop(poll);
+    drop(report_poll);
     drop(ui);
     rt.shutdown_timeout(Duration::from_millis(500));
     match result {
@@ -548,6 +598,34 @@ fn connect_callbacks(ui: &AppWindow, shared: &Rc<Shared>) {
     c.on_open_url(|url| dialogs::open_path(url.as_str(), None));
     c.on_dismiss_error(on(&weak, shared, |ui, _| ctl(ui).set_error_text("".into())));
 
+    // Reporting a document
+    c.on_open_report(on(&weak, shared, open_report_page));
+    c.on_report_pick({
+        let (weak, shared) = (weak.clone(), shared.clone());
+        move |id| {
+            if let Some(ui) = weak.upgrade() {
+                report_pick(&ui, &shared, id.to_string());
+            }
+        }
+    });
+    c.on_report_choose_file(on(&weak, shared, |ui, shared| {
+        let start = ctl(ui).get_mountpoint().to_string();
+        let (weak, conn) = (ui.as_weak(), shared.conn.clone());
+        shared.rt.spawn(async move {
+            let file = choose(conn.as_ref(), "Which document?", &start, false).await;
+            if let Some(file) = file {
+                let _ = weak.upgrade_in_event_loop(move |ui| report_pick(&ui, &current(), file));
+            }
+        });
+    }));
+    c.on_report_preview_changed(on(&weak, shared, |ui, shared| show_report_preview(ui, shared)));
+    c.on_report_send(on(&weak, shared, report_send));
+    c.on_report_show_files(on(&weak, shared, |_, shared| {
+        if let Some(folder) = shared.report_folder.borrow().clone() {
+            shared.rt.spawn(crate::desktop::show_folder(folder, None));
+        }
+    }));
+
     // Setup
     c.on_connect({
         let (weak, shared) = (weak.clone(), shared.clone());
@@ -595,6 +673,178 @@ fn connect_callbacks(ui: &AppWindow, shared: &Rc<Shared>) {
     }));
 }
 
+/// Show the report page, listing the documents that recently didn't open.
+fn open_report_page(ui: &AppWindow, shared: &Rc<Shared>) {
+    let c = ctl(ui);
+    c.set_page(5);
+    c.set_report_step(0);
+    c.set_report_problems(ModelRc::new(VecModel::from(Vec::<ProblemItem>::new())));
+    let Some(conn) = shared.conn.clone() else { return };
+    let weak = ui.as_weak();
+    shared.rt.spawn(async move {
+        let list = async { SettingsProxy::new(&conn).await?.problems().await }.await;
+        let list: Value = list.ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+        let items: Vec<(String, String, String, String)> = list
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|p| {
+                let s = |k: &str| p[k].as_str().unwrap_or("").to_string();
+                (s("id"), s("name"), s("error"), s("when"))
+            })
+            .collect();
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let items: Vec<ProblemItem> = items
+                .into_iter()
+                .map(|(id, name, error, when)| ProblemItem {
+                    id: id.into(),
+                    name: name.into(),
+                    error: error.into(),
+                    when: when.into(),
+                })
+                .collect();
+            ctl(&ui).set_report_problems(ModelRc::new(VecModel::from(items)));
+        });
+    });
+}
+
+/// Start a report on a document (its id, or a path in the folder).
+fn report_pick(ui: &AppWindow, shared: &Rc<Shared>, target: String) {
+    let c = ctl(ui);
+    c.set_page(5);
+    c.set_report_step(1);
+    c.set_report_loading(true);
+    c.set_report_preview("".into());
+    c.set_report_description("".into());
+    c.set_report_include_name(false);
+    c.set_report_include_files(false);
+    let guess = std::path::Path::new(&target)
+        .file_stem()
+        .filter(|_| target.starts_with('/'))
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "this document".into());
+    c.set_report_name(guess.into());
+    *shared.report.borrow_mut() = None;
+    let seq = {
+        let mut s = shared.report_seq.borrow_mut();
+        *s += 1;
+        *s
+    };
+    let Some(conn) = shared.conn.clone() else {
+        c.set_error_text("Reporting needs the desktop's session bus.".into());
+        return;
+    };
+    let weak = ui.as_weak();
+    shared.rt.spawn(async move {
+        let result = async { SettingsProxy::new(&conn).await?.report(&target).await }.await;
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let shared = current();
+            if *shared.report_seq.borrow() != seq {
+                return;
+            }
+            let c = ctl(&ui);
+            c.set_report_loading(false);
+            let v = match result.map(|t| serde_json::from_str::<Value>(&t)) {
+                Ok(Ok(v)) => v,
+                Ok(Err(e)) => {
+                    c.set_error_text(format!("Could not read the report: {e}").into());
+                    c.set_report_step(0);
+                    return;
+                }
+                Err(e) => {
+                    let text = match e {
+                        zbus::Error::MethodError(_, Some(text), _) => text,
+                        e => format!("rM Drive didn't answer: {e}"),
+                    };
+                    c.set_error_text(text.into());
+                    c.set_report_step(0);
+                    return;
+                }
+            };
+            let name = v["local_name"].as_str().unwrap_or("").to_string();
+            c.set_report_name(name.clone().into());
+            *shared.report.borrow_mut() = Some((Report::from_json(&v), name));
+            show_report_preview(&ui, &shared);
+        });
+    });
+}
+
+/// The report as it will be sent, with or without the name.
+fn report_to_send(ui: &AppWindow, shared: &Shared) -> Option<Report> {
+    let report = shared.report.borrow();
+    let (report, name) = report.as_ref()?;
+    Some(if ctl(ui).get_report_include_name() { report.with_name(name) } else { report.clone() })
+}
+
+fn show_report_preview(ui: &AppWindow, shared: &Shared) {
+    let text = report_to_send(ui, shared)
+        .map(|r| {
+            let body = crate::report::issue_body("", &r, r.log.len());
+            // What the user writes goes first; show the rest
+            let rest = body.split_once("### What rM Drive saw").map(|(_, b)| b).unwrap_or(&body);
+            format!("Title: {}\n\n### What rM Drive saw{rest}", r.title)
+        })
+        .unwrap_or_default();
+    ctl(ui).set_report_preview(text.into());
+}
+
+/// Open the issue in the browser, and get the files if asked.
+fn report_send(ui: &AppWindow, shared: &Rc<Shared>) {
+    let Some(report) = report_to_send(ui, shared) else { return };
+    let c = ctl(ui);
+    let url = crate::report::issue_url(c.get_report_description().as_str(), &report);
+    dialogs::open_path(&url, None);
+    c.set_report_step(2);
+    c.set_report_files_ready(false);
+    *shared.report_folder.borrow_mut() = None;
+    if !c.get_report_include_files() {
+        return;
+    }
+    c.set_report_files_text("Downloading the document and drawing it\u{2026}".into());
+    let Some(conn) = shared.conn.clone() else { return };
+    let (weak, id) = (ui.as_weak(), report.id.clone());
+    shared.rt.spawn(async move {
+        let result = async { SettingsProxy::new(&conn).await?.save_report_files(&id).await }.await;
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let shared = current();
+            let c = ctl(&ui);
+            match result {
+                Ok(folder) => {
+                    let folder = PathBuf::from(folder);
+                    let names: Vec<String> = std::fs::read_dir(&folder)
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .map(|e| e.file_name().to_string_lossy().into_owned())
+                        .collect();
+                    let mut names = names;
+                    names.sort();
+                    c.set_report_files_text(
+                        format!(
+                            "{} {} in {}. Drop {} on the issue's text box on GitHub.",
+                            names.join(" and "),
+                            if names.len() == 1 { "is" } else { "are" },
+                            folder.display(),
+                            if names.len() == 1 { "it" } else { "them" }
+                        )
+                        .into(),
+                    );
+                    c.set_report_files_ready(true);
+                    shared.rt.spawn(crate::desktop::show_folder(folder.clone(), None));
+                    *shared.report_folder.borrow_mut() = Some(folder);
+                }
+                Err(e) => {
+                    let text = match e {
+                        zbus::Error::MethodError(_, Some(text), _) => text,
+                        e => e.to_string(),
+                    };
+                    c.set_report_files_text(format!("Could not get the files: {text}").into());
+                }
+            }
+        });
+    });
+}
+
 /// Start rM Drive in the background: through its service if it has one.
 fn start_rmdrive() -> std::io::Result<()> {
     use std::os::unix::process::CommandExt;
@@ -616,17 +866,31 @@ fn start_rmdrive() -> std::io::Result<()> {
 /// Let the user pick a folder: through the desktop's own dialog (the file
 /// chooser portal), or else zenity or kdialog.
 async fn choose_folder(conn: Option<&zbus::Connection>, title: &str, start: &str) -> Option<String> {
+    choose(conn, title, start, true).await
+}
+
+/// Let the user pick a folder or a file.
+async fn choose(conn: Option<&zbus::Connection>, title: &str, start: &str, directory: bool) -> Option<String> {
     if let Some(conn) = conn {
-        match portal_choose_folder(conn, title, start).await {
+        match portal_choose(conn, title, start, directory).await {
             Ok(folder) => return folder,
             Err(e) => log::info!("No file chooser portal ({e}); trying zenity or kdialog"),
         }
     }
     let (title, start) = (title.to_string(), start.to_string());
-    tokio::task::spawn_blocking(move || dialogs::choose_folder(&title, &start)).await.ok().flatten()
+    tokio::task::spawn_blocking(move || {
+        if directory {
+            dialogs::choose_folder(&title, &start)
+        } else {
+            dialogs::choose_file(&title, &start)
+        }
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
-async fn portal_choose_folder(conn: &zbus::Connection, title: &str, start: &str) -> zbus::Result<Option<String>> {
+async fn portal_choose(conn: &zbus::Connection, title: &str, start: &str, directory: bool) -> zbus::Result<Option<String>> {
     use zbus::zvariant::{OwnedValue, Value as ZValue};
     let token = format!("rmdrive{}", rand::random::<u32>());
     let sender = conn.unique_name().map(|n| n.trim_start_matches(':').replace('.', "_")).unwrap_or_default();
@@ -641,7 +905,7 @@ async fn portal_choose_folder(conn: &zbus::Connection, title: &str, start: &str)
     let mut answers = zbus::MessageStream::for_match_rule(rule, conn, Some(1)).await?;
     let mut options: HashMap<&str, ZValue> = HashMap::new();
     options.insert("handle_token", ZValue::from(token.as_str()));
-    options.insert("directory", ZValue::from(true));
+    options.insert("directory", ZValue::from(directory));
     options.insert("modal", ZValue::from(true));
     let mut folder_bytes = start.as_bytes().to_vec();
     folder_bytes.push(0);
@@ -689,10 +953,20 @@ fn percent_decode(s: &str) -> String {
 /// Open the app window in its own process (from the tray, or at the first
 /// start).
 pub fn open(token: Option<&str>) {
+    spawn_window(&["--app"], token)
+}
+
+/// Open the app window on its report page for a document (from a
+/// notification); an open window shows it instead.
+pub fn open_report(doc_id: &str, token: Option<&str>) {
+    spawn_window(&["--report", doc_id], token)
+}
+
+fn spawn_window(args: &[&str], token: Option<&str>) {
     use std::os::unix::process::CommandExt;
     let Ok(exe) = std::env::current_exe() else { return };
     let mut cmd = std::process::Command::new(exe);
-    cmd.arg("--app")
+    cmd.args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

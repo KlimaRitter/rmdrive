@@ -296,6 +296,25 @@ create it with the defaults. Among them:
 Bug reports are very welcome; please open an
 [issue](https://github.com/KlimaRitter/rmdrive/issues/new/choose).
 
+**If a document doesn't open or looks wrong,** let rM Drive write the report:
+click *Report…* on the notification that says it couldn't be shown, or open
+the app and choose *Documents → Report a problem…* (or run
+`rmdrive --report FILE` with a file from the rM Drive folder). rM Drive looks
+at the document, draws it again, and opens a GitHub issue in your browser with
+what it found: its version, your system, the document's type, page count,
+templates, the format of each page file, and its log lines about that
+document. It doesn't include what's in the document, and leaves out its name
+unless you switch that on. You see all of it before anything is sent, and
+nothing is sent until you create the issue on GitHub.
+
+Optionally it also prepares the document's files for you to drag into the
+issue: the reMarkable `.zip` and rM Drive's PDF of it, in a folder called
+*rM Drive report* in your home folder. Their name, folder, dates, tags, book
+title and author, page thumbnails and handwriting recognition are removed. Your
+handwriting, typed text and the PDF itself stay, as they are what gets drawn;
+GitHub issues are public, so for anything private, please
+make a small test page that shows the same problem instead.
+
 **If a document looks different from the tablet** (handwriting in the wrong
 place, missing strokes, wrong colours, fonts or line widths), please attach the
 same page three times. With all three, the difference can be measured exactly

@@ -4,6 +4,7 @@
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+mod anonymize;
 mod app;
 #[cfg(feature = "gui")]
 mod app_window;
@@ -18,6 +19,7 @@ mod migrate;
 mod paths;
 mod render;
 mod rendercache;
+mod report;
 mod service;
 mod status;
 mod updates;
@@ -81,6 +83,10 @@ struct Options {
     /// too, if needed)
     #[arg(long, alias = "settings")]
     app: bool,
+    /// Report a problem with a document in the reMarkable folder: opens
+    /// the app with the report filled in, to send as a GitHub issue
+    #[arg(long, value_name = "FILE")]
+    report: Option<String>,
     /// Render a raw document zip to a PDF (for testing the renderer)
     #[arg(long, hide = true, num_args = 2, value_names = ["ZIP", "PDF"])]
     render_zip: Option<Vec<String>>,
@@ -98,16 +104,34 @@ fn real_main() -> i32 {
         _ => "debug",
     };
     // The app window's libraries warn about things the user can't change
-    let level = if options.app && options.verbose == 0 {
+    let level = if (options.app || options.report.is_some()) && options.verbose == 0 {
         "rmdrive=warn,error"
     } else {
         level
     };
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(level)).init();
+    report::init_logging(level);
     if let Some(args) = &options.render_zip {
         return render_zip(&args[0], &args[1]);
     }
     migrate::migrate(); // From RMfuse, the former name; only acts once
+    if let Some(file) = &options.report {
+        #[cfg(feature = "gui")]
+        {
+            // A file in the folder, or (from a notification) a document id
+            let path = std::path::Path::new(file);
+            let target = if path.exists() {
+                std::path::absolute(path).map(|p| p.display().to_string()).unwrap_or_else(|_| file.clone())
+            } else {
+                file.clone()
+            };
+            return app_window::run_report(Some(target));
+        }
+        #[cfg(not(feature = "gui"))]
+        {
+            eprintln!("This rmdrive was built without its app window, which reports documents ({file}).");
+            return 1;
+        }
+    }
     if options.app {
         #[cfg(feature = "gui")]
         return app_window::run();

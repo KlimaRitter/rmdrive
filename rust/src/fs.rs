@@ -447,6 +447,22 @@ impl RmFs {
         }
     }
 
+    /// The document at a path inside the folder (relative to it), as
+    /// named in the current view.
+    pub async fn item_at(&self, path: &std::path::Path) -> Option<Arc<Item>> {
+        let mut ino = 1u64; // The folder itself
+        let mut found = None;
+        for part in path.components() {
+            use std::os::unix::ffi::OsStrExt;
+            let std::path::Component::Normal(name) = part else { continue };
+            let node = self.get_by_name(ino, name.as_bytes()).await.ok()??;
+            let Node::Cloud(item) = node else { return None };
+            ino = self.get_inode(&item.id);
+            found = Some(item);
+        }
+        found.filter(|i| !i.is_folder())
+    }
+
     /// Key for keeping this item's contents on disk, or None.
     fn disk_key(&self, item: &Item, mode: Mode) -> Option<String> {
         let settings = match mode {
@@ -543,7 +559,8 @@ impl RmFs {
         let mode = self.mode();
         let cloud_err = |e: CloudError| {
             log::error!("Could not download {name}: {e}");
-            status().notify_keyed(&format!("Could not download {name}"), &e.to_string(), false, None, Some(&format!("download {}", item.id)));
+            crate::report::problem(&item.id, &name, &format!("Could not download it: {e}"));
+            status().notify_report(&format!("Could not download {name}"), &e.to_string(), &format!("download {}", item.id), &item.id);
             Errno::from_i32(libc::EREMOTEIO)
         };
         let data = match mode {
@@ -567,7 +584,8 @@ impl RmFs {
                     Err(AnnotatedError::Cloud(e)) => return Err(cloud_err(e)),
                     Err(AnnotatedError::Render(e)) => {
                         log::error!("{e}");
-                        status().notify_keyed(&format!("Could not show {name}"), &e, false, None, Some(&format!("render {}", item.id)));
+                        crate::report::problem(&item.id, &name, &e);
+                        status().notify_report(&format!("Could not show {name}"), &e, &format!("render {}", item.id), &item.id);
                         return Err(Errno::EIO);
                     }
                 }

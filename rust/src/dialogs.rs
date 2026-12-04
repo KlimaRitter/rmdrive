@@ -54,6 +54,26 @@ pub fn choose_folder(title: &str, start: &str) -> Option<String> {
     }
 }
 
+/// Let the user pick a file; None if cancelled or there is no way to ask.
+#[cfg(feature = "gui")]
+pub fn choose_file(title: &str, start: &str) -> Option<String> {
+    if !has_display() {
+        return None;
+    }
+    if use_kdialog() {
+        run(&["kdialog", "--title", title, "--getopenfilename", start])
+    } else if which("zenity").is_some() {
+        run(&[
+            "zenity",
+            "--file-selection",
+            &format!("--title={title}"),
+            &format!("--filename={}/", start.trim_end_matches('/')),
+        ])
+    } else {
+        None
+    }
+}
+
 /// Open a file, folder or web address with the desktop's default program.
 /// An activation token lets a Wayland compositor raise the new window.
 pub fn open_path(path: &str, token: Option<&str>) {
