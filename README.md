@@ -39,12 +39,24 @@ adds **rM Drive** to your app menu. Nothing else is needed; there is no
 Python or library to install. An older Python installation of rM Drive or
 RMfuse is replaced, keeping your login and settings.
 
-**Updates** are offered in the tray menu and install with one click. To
-uninstall, add `-s -- --uninstall` after `bash`. To download the program by
+**Updates** are offered in the tray menu and install with one click. To download the program by
 hand or build it from source, see the [manual](docs/manual.md#installation).
+To remove it again, see [Uninstalling](#uninstalling).
 
 On **GNOME**, install the "AppIndicator and KStatusNotifierItem Support"
 extension so the tray icon shows up; other desktops need nothing extra.
+
+### Uninstalling
+
+```
+curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash -s -- --uninstall
+```
+
+This stops rM Drive and removes the program, the `rmdrive` command, the app
+menu entry, start at login and the cache. Your backups in
+`~/reMarkable-backup` and your login in `~/.config/rmdrive` are kept. To
+remove the login too, run `rmdrive --logout` before uninstalling, or delete
+`~/.config/rmdrive` afterwards.
 
 ## Usage
 

@@ -30,12 +30,7 @@ on), so it runs on any current Linux distribution. An earlier installation of th
 RMfuse, is replaced, keeping your login and settings.
 
 Updates are offered in rM Drive's menu; running the installer again updates
-too. To remove rM Drive, with its app menu entry and
-autostart:
-
-```
-curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash -s -- --uninstall
-```
+too. To remove rM Drive, see [Uninstalling](#uninstalling).
 
 ### By hand
 
@@ -282,6 +277,23 @@ create it with the defaults. Among them:
 - **Open documents are kept in memory**, which can use a lot of memory for
   very large files.
 - **Only Linux has been tested** with this version.
+
+## Uninstalling
+
+```
+curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash -s -- --uninstall
+```
+
+This stops rM Drive, unmounts `~/reMarkable`, and removes the program, the
+`rmdrive` command, the app menu entry, start at login and the cached files in
+`~/.cache/rmdrive`. FUSE 3 stays installed, as other programs may use it.
+
+Your backups in `~/reMarkable-backup` (or the folder you chose) are kept, and
+so are your login and settings in `~/.config/rmdrive`, so installing again
+picks up where you left off. To remove the login as well, run `rmdrive
+--logout` before uninstalling, or delete `~/.config/rmdrive` afterwards. The
+computer stays listed among your devices on
+[my.remarkable.com](https://my.remarkable.com) until you remove it there.
 
 ## Troubleshooting
 
