@@ -385,7 +385,7 @@ include the report tests.
 | `src/desktop.rs` | tray icon (ksni), notifications and the file manager (zbus) |
 | `src/app_window.rs`, `ui/app.slint`, `src/app.rs` | the app window: setup, settings and status |
 | `src/ipc.rs` | the D-Bus interface between the app window and the running rM Drive (`io.github.KlimaRitter.rmdrive`) |
-| `src/report.rs`, `src/anonymize.rs` | *Report a problem* |
+| `src/report.rs`, `src/anonymize.rs` | *Report a broken file* |
 | `src/service.rs`, `src/updates.rs`, `src/migrate.rs` | autostart, the update check, taking over older installations |
 | `assets/` | fonts and icons built into the program |
 
