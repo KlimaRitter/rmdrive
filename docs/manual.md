@@ -315,7 +315,7 @@ document. It doesn't include what's in the document, and leaves out its name
 unless you switch that on. You see all of it before anything is sent, and
 nothing is sent until you create the issue on GitHub.
 
-Optionally it also prepares the document's files for you to drag into the
+Unless you switch it off, it also prepares the document's files for you to drag into the
 issue: the reMarkable `.zip` and rM Drive's PDF of it, in a folder called
 *rM Drive report* in your home folder. Their name, folder, dates, tags, book
 title and author, page thumbnails and handwriting recognition are removed. Your
