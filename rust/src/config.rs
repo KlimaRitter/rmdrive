@@ -145,6 +145,7 @@ pub const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
     ("backup", &[("folder", "~/reMarkable-backup"), ("auto", "True")]),
     ("welcome", &[("shown", "False")]),
     ("updates", &[("check", "True")]),
+    ("tray", &[("show", "True")]),
 ];
 
 fn default_of(section: &str, key: &str) -> &'static str {
@@ -176,6 +177,7 @@ pub struct Settings {
     pub backup_auto: bool,
     pub welcome_shown: bool,
     pub updates_check: bool,
+    pub tray_show: bool,
 }
 
 fn read_file(path: &Path) -> Ini {
@@ -212,6 +214,7 @@ pub fn load() -> Settings {
         backup_auto: or_default("backup", "auto", raw("backup", "auto"), parse_bool),
         welcome_shown: or_default("welcome", "shown", raw("welcome", "shown"), parse_bool),
         updates_check: or_default("updates", "check", raw("updates", "check"), parse_bool),
+        tray_show: or_default("tray", "show", raw("tray", "show"), parse_bool),
     }
 }
 

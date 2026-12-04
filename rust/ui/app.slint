@@ -74,6 +74,7 @@ export global Ctl {
     in-out property <bool> autostart;
     in property <bool> autostart-available: true;
     in-out property <bool> check-updates;
+    in-out property <bool> show-tray: true;
     in property <bool> update-available;
     in property <bool> can-update: true;
 
@@ -94,6 +95,7 @@ export global Ctl {
     callback back-up-now();
     callback set-autostart(bool);
     callback set-check-updates(bool);
+    callback set-show-tray(bool);
     callback check-for-updates();
     callback install-update();
     callback set-template(int);
@@ -479,6 +481,16 @@ component AutostartRow inherits Row {
     }
 }
 
+component TrayRow inherits Row {
+    title: "Show in the system tray";
+    subtitle: Ctl.show-tray ? "Status and quick actions in the top bar." : "Open rM Drive from the app menu instead.";
+    Toggle {
+        accessible-name: "Show in the system tray";
+        checked <=> Ctl.show-tray;
+        toggled(on) => { Ctl.set-show-tray(on); }
+    }
+}
+
 component UpdatesRow inherits Row {
     title: "Look for updates";
     subtitle: "Once a day; you decide when to install.";
@@ -664,6 +676,8 @@ component GeneralPage inherits Page {
     lede: "Starting, updating and disk space.";
     Card {
         AutostartRow { }
+        Divider { }
+        TrayRow { }
         Divider { }
         UpdatesRow { }
         Divider { }

@@ -306,6 +306,7 @@ fn show(ui: &AppWindow, shared: &Shared, v: &Value, all: bool) {
     c.set_autostart(b("autostart"));
     c.set_autostart_available(b("autostart_available"));
     c.set_check_updates(b("check_updates"));
+    c.set_show_tray(b("show_tray"));
 
     let mut choices = shared.choices.borrow_mut();
     // Refresh interval
@@ -538,6 +539,7 @@ fn connect_callbacks(ui: &AppWindow, shared: &Rc<Shared>) {
     c.on_set_backup_auto(toggle("backup_auto"));
     c.on_set_autostart(toggle("autostart"));
     c.on_set_check_updates(toggle("check_updates"));
+    c.on_set_show_tray(toggle("show_tray"));
     c.on_set_backup_folder({
         let (weak, shared) = (weak.clone(), shared.clone());
         move |folder| {

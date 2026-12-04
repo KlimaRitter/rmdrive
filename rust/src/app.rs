@@ -58,6 +58,8 @@ pub struct App {
     backup_task: Arc<Mutex<Option<String>>>,
     announced: Mutex<Option<String>>,
     pub quit: Notify,
+    /// Whether the tray icon is wanted (the tray follows it live)
+    pub show_tray: tokio::sync::watch::Sender<bool>,
 }
 
 impl App {
@@ -72,6 +74,7 @@ impl App {
             backup_task: Arc::new(Mutex::new(None)),
             announced: Mutex::new(None),
             quit: Notify::new(),
+            show_tray: tokio::sync::watch::Sender::new(config::load().tray_show),
         })
     }
 
@@ -370,6 +373,7 @@ pub fn settings_json(mountpoint: &std::path::Path, backup_auto: bool) -> Value {
         "autostart_available": service::which("systemctl").is_some(),
         "refresh_seconds": settings.refresh_seconds,
         "check_updates": settings.updates_check,
+        "show_tray": settings.tray_show,
         "template_alpha": settings.template_alpha,
         "cache_mb": settings.documents_mb,
         "version": VERSION,
@@ -452,6 +456,13 @@ pub async fn save_settings(
             Some(app) if on != app.auto_backup() => app.set_auto_backup(on, true),
             Some(_) => {}
             None => config::set_bool("backup", "auto", on).map_err(io)?,
+        }
+    }
+    if let Some(v) = changes.get("show_tray") {
+        let on = truthy(v);
+        config::set_bool("tray", "show", on).map_err(io)?;
+        if let Some(app) = live {
+            app.show_tray.send_replace(on);
         }
     }
     if let Some(v) = changes.get("autostart") {
