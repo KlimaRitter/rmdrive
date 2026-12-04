@@ -75,6 +75,22 @@ impl App {
         })
     }
 
+    /// A document, by its id or by its path in the folder.
+    pub async fn find_document(&self, target: &str) -> Result<Arc<crate::cloud::tree::Item>, String> {
+        let path = std::path::Path::new(target);
+        if path.is_absolute() {
+            let inside = path
+                .strip_prefix(&self.mountpoint)
+                .map_err(|_| format!("{target} isn't in the reMarkable folder ({})", self.mountpoint.display()))?;
+            return self.fs.item_at(inside).await.ok_or_else(|| format!("{target} isn't a document in the reMarkable folder"));
+        }
+        match self.tree.get_by_id(target).await {
+            Ok(Some(item)) if !item.is_folder() => Ok(item),
+            Ok(_) => Err("That document isn't in the cloud any more".into()),
+            Err(e) => Err(format!("Cannot reach the reMarkable Cloud: {e}")),
+        }
+    }
+
     pub fn open_folder(&self, token: Option<&str>) {
         dialogs::open_path(&self.mountpoint.display().to_string(), token);
     }

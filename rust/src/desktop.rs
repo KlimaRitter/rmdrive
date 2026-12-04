@@ -292,6 +292,9 @@ async fn send_notifications(mut rx: mpsc::UnboundedReceiver<Notification>, icon:
             return;
         }
     };
+    // Notifications we showed with a button: id -> action key
+    let with_actions: Arc<std::sync::Mutex<HashMap<u32, String>>> = Arc::default();
+    tokio::spawn(handle_actions(conn.clone(), with_actions.clone()));
     while let Some(n) = rx.recv().await {
         let mut hints: HashMap<&str, ZValue> = HashMap::new();
         hints.insert("urgency", ZValue::U8(if n.urgent { 2 } else { 1 }));
@@ -304,7 +307,10 @@ async fn send_notifications(mut rx: mpsc::UnboundedReceiver<Notification>, icon:
                 hints.insert("suppress-sound", ZValue::Bool(true));
             }
         }
-        let actions: Vec<&str> = Vec::new();
+        let actions: Vec<&str> = match &n.action {
+            Some((key, label)) => vec![key.as_str(), label.as_str()],
+            None => Vec::new(),
+        };
         let result = conn
             .call_method(
                 Some("org.freedesktop.Notifications"),
@@ -314,9 +320,74 @@ async fn send_notifications(mut rx: mpsc::UnboundedReceiver<Notification>, icon:
                 &("rM Drive", 0u32, icon.as_str(), n.title.as_str(), n.body.as_str(), actions, hints, -1i32),
             )
             .await;
-        if let Err(e) = result {
-            log::debug!("Notification not shown: {e}");
+        match result {
+            Ok(reply) => {
+                if let (Some((key, _)), Ok(id)) = (&n.action, reply.body().deserialize::<u32>()) {
+                    let mut map = with_actions.lock().unwrap_or_else(|e| e.into_inner());
+                    if map.len() > 50 {
+                        map.clear();
+                    }
+                    map.insert(id, key.clone());
+                }
+            }
+            Err(e) => log::debug!("Notification not shown: {e}"),
         }
+    }
+}
+
+/// Act on a click on a notification's button: "Report…" opens the app's
+/// report page for that document.
+async fn handle_actions(conn: zbus::Connection, with_actions: Arc<std::sync::Mutex<HashMap<u32, String>>>) {
+    use futures::StreamExt;
+    let rule = |member: &'static str| {
+        zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .interface("org.freedesktop.Notifications")
+            .and_then(|b| b.member(member))
+            .map(|b| b.build())
+    };
+    let (Ok(invoked), Ok(tokens)) = (rule("ActionInvoked"), rule("ActivationToken")) else { return };
+    let (Ok(mut invoked), Ok(mut tokens)) = (
+        zbus::MessageStream::for_match_rule(invoked, &conn, Some(16)).await,
+        zbus::MessageStream::for_match_rule(tokens, &conn, Some(16)).await,
+    ) else {
+        log::debug!("Notification buttons won't work");
+        return;
+    };
+    // The desktop sends a token for bringing the window to the front just
+    // before the click itself
+    let mut last_token: Option<(u32, String)> = None;
+    loop {
+        tokio::select! {
+            Some(Ok(msg)) = tokens.next() => {
+                if let Ok((id, token)) = msg.body().deserialize::<(u32, String)>() {
+                    last_token = Some((id, token));
+                }
+            }
+            Some(Ok(msg)) = invoked.next() => {
+                let Ok((id, key)) = msg.body().deserialize::<(u32, String)>() else { continue };
+                let ours = with_actions.lock().unwrap_or_else(|e| e.into_inner()).get(&id) == Some(&key);
+                if !ours {
+                    continue;
+                }
+                if let Some(doc) = key.strip_prefix(crate::report::ACTION_PREFIX) {
+                    let token = last_token.take().filter(|(i, _)| *i == id).map(|(_, t)| t);
+                    open_report(doc, token);
+                }
+            }
+            else => break,
+        }
+    }
+}
+
+/// Open the app on its report page for a document.
+pub fn open_report(doc_id: &str, token: Option<String>) {
+    #[cfg(feature = "gui")]
+    crate::app_window::open_report(doc_id, token.as_deref());
+    #[cfg(not(feature = "gui"))]
+    {
+        let _ = (doc_id, token);
+        log::warn!("This rmdrive has no app window to report a document from");
     }
 }
 

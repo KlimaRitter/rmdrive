@@ -25,6 +25,8 @@ pub struct Notification {
     pub body: String,
     pub urgent: bool,
     pub sound: Option<String>,
+    /// (action key, button label), for a button on the notification
+    pub action: Option<(String, String)>,
 }
 
 struct Inner {
@@ -207,6 +209,25 @@ impl Status {
     /// are not repeated for a while.  `sound` names a sound from the
     /// desktop's sound theme; urgent ones get a warning sound.
     pub fn notify_keyed(&self, title: &str, body: &str, urgent: bool, sound: Option<&str>, key: Option<&str>) {
+        self.notify_with_action(title, body, urgent, sound, key, None)
+    }
+
+    /// A notification about a document that didn't open, with a button to
+    /// report it.
+    pub fn notify_report(&self, title: &str, body: &str, key: &str, doc_id: &str) {
+        let action = (format!("{}{doc_id}", crate::report::ACTION_PREFIX), "Report…".to_string());
+        self.notify_with_action(title, body, false, None, Some(key), Some(action))
+    }
+
+    fn notify_with_action(
+        &self,
+        title: &str,
+        body: &str,
+        urgent: bool,
+        sound: Option<&str>,
+        key: Option<&str>,
+        action: Option<(String, String)>,
+    ) {
         let sender = {
             let mut i = self.lock();
             if let Some(k) = key {
@@ -222,7 +243,7 @@ impl Status {
         log::info!("{title}: {body}");
         let sound = sound.map(str::to_string).or_else(|| urgent.then(|| "dialog-warning".to_string()));
         if let Some(s) = sender {
-            let _ = s.send(Notification { title: title.into(), body: body.into(), urgent, sound });
+            let _ = s.send(Notification { title: title.into(), body: body.into(), urgent, sound, action });
         }
     }
 

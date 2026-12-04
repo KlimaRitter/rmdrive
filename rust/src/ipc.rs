@@ -63,6 +63,34 @@ impl SettingsService {
         tokio::spawn(async move { app.install_update().await });
     }
 
+    /// Documents that recently didn't open, newest first, as JSON.
+    async fn problems(&self) -> String {
+        crate::report::problems_json().to_string()
+    }
+
+    /// A report on a document (its id, or a path in the folder), as JSON:
+    /// id, name, title, details and log, with the name left out, and
+    /// local_name, the name for showing on this computer.
+    async fn report(&self, target: &str) -> zbus::fdo::Result<String> {
+        let item = self.app.find_document(target).await.map_err(zbus::fdo::Error::Failed)?;
+        let report = crate::report::build(&self.app.tree, &item, self.app.fs.mode()).await;
+        let mut v = report.to_json();
+        v["local_name"] = serde_json::json!(item.name());
+        Ok(v.to_string())
+    }
+
+    /// Save a document's files for attaching to a report, anonymised as
+    /// `options` (JSON: hide_text, blank_pdf, pages) says; returns the folder.
+    async fn save_report_files(&self, id: &str, options: &str) -> zbus::fdo::Result<String> {
+        let item = self.app.find_document(id).await.map_err(zbus::fdo::Error::Failed)?;
+        let options: serde_json::Value = serde_json::from_str(options).unwrap_or_default();
+        let options = crate::anonymize::Options::from_json(&options);
+        crate::report::save_files(&self.app.tree, &item, &options)
+            .await
+            .map(|p| p.display().to_string())
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
     /// Log out; the caller has already asked the user.
     async fn logout(&self) {
         let app = self.app.clone();
@@ -70,10 +98,13 @@ impl SettingsService {
     }
 }
 
-/// What an open settings window offers on the bus: nothing yet, but owning
-/// its name keeps it to one window.
+/// What an open app window offers on the bus: showing the report page for
+/// a document.  Owning its name keeps it to one window.
 #[cfg(feature = "gui")]
-pub struct Window;
+pub struct Window {
+    /// Asks the window to show the report page for a document
+    pub show_report: std::sync::mpsc::Sender<String>,
+}
 
 #[cfg(feature = "gui")]
 #[zbus::interface(name = "io.github.KlimaRitter.rmdrive.SettingsWindow")]
@@ -82,6 +113,22 @@ impl Window {
     fn open(&self) -> bool {
         true
     }
+
+    /// Show the report page for a document (its id, or a path in the folder).
+    fn show_report(&self, target: &str) {
+        let _ = self.show_report.send(target.to_string());
+    }
+}
+
+#[cfg(feature = "gui")]
+#[zbus::proxy(
+    interface = "io.github.KlimaRitter.rmdrive.SettingsWindow",
+    default_service = "io.github.KlimaRitter.rmdrive.Settings",
+    default_path = "/io/github/KlimaRitter/rmdrive",
+    gen_blocking = false
+)]
+pub trait WindowRemote {
+    fn show_report(&self, target: &str) -> zbus::Result<()>;
 }
 
 /// Offer the settings on the session bus.  Keep the connection to keep
@@ -118,6 +165,9 @@ pub trait Settings {
     fn back_up_now(&self) -> zbus::Result<()>;
     fn check_for_updates(&self) -> zbus::Result<()>;
     fn install_update(&self) -> zbus::Result<()>;
+    fn problems(&self) -> zbus::Result<String>;
+    fn report(&self, target: &str) -> zbus::Result<String>;
+    fn save_report_files(&self, id: &str, options: &str) -> zbus::Result<String>;
     fn logout(&self) -> zbus::Result<()>;
 }
 

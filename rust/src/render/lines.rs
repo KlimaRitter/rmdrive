@@ -223,6 +223,7 @@ impl<'a> Reader<'a> {
         self.subblock(i, |r| {
             let len = r.varuint()? as usize;
             let _is_ascii = r.u8()?;
+            note_text(r.pos, len);
             let b = r.bytes(len)?;
             Ok(String::from_utf8_lossy(b).into_owned())
         })
@@ -416,6 +417,7 @@ fn read_root_text(r: &mut Reader) -> R<RootText> {
                                 t.subblock(6, |v| {
                                     let len = v.varuint()? as usize;
                                     let _ = v.u8()?;
+                                    note_text(v.pos, len);
                                     let text = String::from_utf8_lossy(v.bytes(len)?).into_owned();
                                     if v.check_tag(2, TAG_BYTE4) {
                                         Ok(TextValue::Format(v.int(2)?))
@@ -561,6 +563,30 @@ fn layout_text(text: Option<&RootText>) -> (Vec<TextLine>, HashMap<CrdtId, f64>)
         }
     }
     (lines, anchors)
+}
+
+thread_local! {
+    /// Where text is in the page being read, while `text_spans` asks
+    static TEXT_SPANS: std::cell::RefCell<Option<Vec<(usize, usize)>>> = const { std::cell::RefCell::new(None) };
+}
+
+fn note_text(pos: usize, len: usize) {
+    TEXT_SPANS.with(|t| {
+        if let Some(spans) = t.borrow_mut().as_mut() {
+            spans.push((pos, len));
+        }
+    });
+}
+
+/// Where a version 6 page keeps text (typed text, the text under
+/// highlights, layer names): (byte offset, length) of each piece.
+pub fn text_spans(data: &[u8]) -> Vec<(usize, usize)> {
+    if !is_v6(data) {
+        return Vec::new();
+    }
+    TEXT_SPANS.with(|t| *t.borrow_mut() = Some(Vec::new()));
+    let _ = read_v6(data);
+    TEXT_SPANS.with(|t| t.borrow_mut().take()).unwrap_or_default()
 }
 
 fn read_v6(data: &[u8]) -> Result<PageContent, RenderError> {
