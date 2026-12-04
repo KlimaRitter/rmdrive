@@ -23,6 +23,11 @@
 # Run with --uninstall to remove what this script installed (your login
 # tokens in ~/.config/rmdrive are kept).
 #
+# Run with --pr N to install the test build of pull request N instead (CI
+# publishes one for every pull request; it's gone once the pull request is
+# closed).  Running this script again without --pr, or installing the update
+# rM Drive offers, goes back to the regular version.
+#
 # Run with --update to update an existing installation in place, without
 # installing system packages (so without asking for a password); add
 # --restart to restart the rM Drive service afterwards.  rM Drive's tray menu
@@ -45,17 +50,29 @@ fail() { printf '\n%sError: %s%s\n' "$red" "$*" "$reset" >&2; exit 1; }
 UPDATE=0
 RESTART=0
 UNINSTALL=0
-for arg in "$@"; do
-    case "$arg" in
+PR=""
+while [ $# -gt 0 ]; do
+    case "$1" in
         --update) UPDATE=1 ;;
         --restart) RESTART=1 ;;
         --uninstall) UNINSTALL=1 ;;
+        --pr) PR="${2:-}"; shift ;;
+        --pr=*) PR="${1#--pr=}" ;;
     esac
+    shift
 done
+PR="${PR#\#}"
+case "$PR" in
+    ""|*[!0-9]*) [ -z "$PR" ] || fail "--pr needs the number of a pull request, like --pr 38" ;;
+esac
 
 # owner/name from the repository address
 SLUG="$(printf '%s' "$REPO" | sed -E 's#^.*github\.com[:/]+##; s#\.git$##; s#/$##')"
-RELEASE="${RMDRIVE_RELEASE_URL:-https://github.com/$SLUG/releases/download/latest}"
+if [ -n "$PR" ]; then
+    RELEASE="https://github.com/$SLUG/releases/download/pr-$PR"
+else
+    RELEASE="${RMDRIVE_RELEASE_URL:-https://github.com/$SLUG/releases/download/latest}"
+fi
 
 download() {  # url file
     if command -v curl >/dev/null; then
@@ -120,11 +137,21 @@ if [ "$UPDATE" = 0 ] && ! command -v fusermount3 >/dev/null; then
 fi
 
 # 2. Program -------------------------------------------------------------------
-step "Downloading rM Drive"
+if [ -n "$PR" ]; then
+    step "Downloading the test build of pull request #$PR"
+else
+    step "Downloading rM Drive"
+fi
 mkdir -p "$DIR/bin"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-download "$RELEASE/rmdrive-$ARCH" "$tmp/rmdrive" || fail "could not download $RELEASE/rmdrive-$ARCH"
+if [ -n "$PR" ]; then
+    download "$RELEASE/rmdrive-$ARCH" "$tmp/rmdrive" ||
+        fail "there is no test build for pull request #$PR (yet): it appears a few minutes after each push, and is removed once the pull request is closed.
+See https://github.com/$SLUG/pull/$PR"
+else
+    download "$RELEASE/rmdrive-$ARCH" "$tmp/rmdrive" || fail "could not download $RELEASE/rmdrive-$ARCH"
+fi
 download "$RELEASE/version.json" "$tmp/version.json" || echo '{}' > "$tmp/version.json"
 chmod +x "$tmp/rmdrive"
 version="$("$tmp/rmdrive" --version)" || fail "the downloaded rM Drive does not run on this computer"
@@ -161,6 +188,20 @@ fi
 if systemctl --user is-enabled --quiet rmdrive 2>/dev/null; then
     # Point start at login at the new program
     "$BIN/rmdrive" --autostart on >/dev/null 2>&1 || true
+fi
+
+if [ -n "$PR" ]; then
+    # Restart a running rM Drive, so the test build is what runs
+    for unit in rmdrive rmfuse; do
+        if systemctl --user is-active --quiet "$unit" 2>/dev/null; then
+            systemctl --user restart "$unit"
+        fi
+    done
+    printf '\n%s%s (test build of pull request #%s) is installed.%s\n' "$green" "$version" "$PR" "$reset"
+    echo "If rM Drive was running outside its service, quit it from its menu and start it again."
+    echo "To go back to the regular version, run this installer again without --pr,"
+    echo "or install the update rM Drive offers."
+    exit 0
 fi
 
 if [ "$UPDATE" = 1 ]; then

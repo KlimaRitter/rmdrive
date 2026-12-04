@@ -2,7 +2,9 @@ name: Build
 
 # Tests every change.  On master, the binaries are published as the
 # "latest" release, which the installer downloads and the update check
-# follows.  They are built against glibc 2.28 with cargo-zigbuild, so they
+# follows.  For a pull request, they are published as a test build (the
+# prerelease "pr-<number>"), which `install.sh --pr <number>` installs; it
+# is removed when the pull request is closed (test-builds.yml).  They are built against glibc 2.28 with cargo-zigbuild, so they
 # run on every current distribution and can load the desktop's libraries
 # for the settings window (a static musl binary can't).
 #
@@ -73,6 +75,12 @@ jobs:
         with:
           workspaces: rust
           key: release-${{ matrix.arch }}
+      # A test build calls itself after its pull request, like 0.6.0-pr38
+      - name: Name a test build
+        if: github.event_name == 'pull_request'
+        run: |
+          version=$(sed -nE 's/^version = "(.*)"/\1/p' Cargo.toml | head -1)
+          echo "RMDRIVE_VERSION=$version-pr${{ github.event.pull_request.number }}" >> "$GITHUB_ENV"
       # Released binaries are always built from scratch.  The cache is still
       # restored and saved here, so pull request builds can start from it.
       - name: Start clean for a release
@@ -90,6 +98,46 @@ jobs:
         with:
           name: rmdrive-${{ matrix.arch }}
           path: rust/rmdrive-${{ matrix.arch }}
+
+  test-build:
+    needs: build
+    # Only for pull requests from branches of this repository: a fork's
+    # pull request can't publish anything here
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish as the test build "pr-${{ github.event.pull_request.number }}"
+        run: |
+          set -e
+          tag="pr-$PR"
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$HEAD_SHA" -F force=true ||
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$HEAD_SHA"
+          install="curl -fsSL https://raw.githubusercontent.com/$GH_REPO/master/install.sh | bash -s -- --pr $PR"
+          gh release view "$tag" >/dev/null 2>&1 ||
+            gh release create "$tag" --prerelease --latest=false --title "Test build: pull request #$PR" \
+              --notes "Built automatically from pull request #$PR, for trying it out before it's merged. Removed when the pull request is closed. Install with: $install"
+          printf '{"commit": "%s", "pr": %s}\n' "$HEAD_SHA" "$PR" > version.json
+          gh release upload "$tag" rmdrive-x86_64 rmdrive-aarch64 version.json --clobber
+          # One comment on the pull request says how to try it, updated on every push
+          body=$(printf '<!-- rmdrive-test-build -->\n**Test build** of %s is ready. To try it:\n\n```\n%s\n```\n\nTo go back, run the installer again without `--pr`, or install the update rM Drive offers.' "${HEAD_SHA:0:7}" "$install")
+          id=$(gh api "repos/$GH_REPO/issues/$PR/comments?per_page=100" --jq '[.[] | select(.body | startswith("<!-- rmdrive-test-build -->"))][0].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$body" >/dev/null
+          else
+            gh api "repos/$GH_REPO/issues/$PR/comments" -f body="$body" >/dev/null
+          fi
+          echo "$install" >> "$GITHUB_STEP_SUMMARY"
 
   release:
     needs: [test, build]

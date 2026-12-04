@@ -15,7 +15,12 @@ use crate::fs::RmFs;
 use crate::status::{ago, status};
 use crate::{backup, dialogs, service, updates};
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version, or for a test build of a pull request, its own name (like
+/// "0.6.0-pr38"), set by CI through RMDRIVE_VERSION.
+pub const VERSION: &str = match option_env!("RMDRIVE_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
 pub const PROJECT_URL: &str = "https://github.com/KlimaRitter/rmdrive";
 pub const REMINDER: &str =
     "This computer stays listed among your devices on my.remarkable.com until you remove it there.";
