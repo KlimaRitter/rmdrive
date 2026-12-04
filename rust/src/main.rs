@@ -20,6 +20,7 @@ mod paths;
 mod render;
 mod rendercache;
 mod report;
+mod requester;
 mod service;
 mod status;
 mod updates;

@@ -27,7 +27,11 @@ for _ in $(seq 100); do mountpoint -q "$M" && break; sleep 0.1; done
 check "mounted" "mountpoint -q '$M'"
 check "lists documents" "ls '$M' | grep -qx 'Sketch.pdf'"
 check "'/' in names shown as ∕" "ls '$M' | grep -qx 'Report∕2024.pdf'"
+# Thumbnail makers and indexers don't make it download or draw anything
+mkdir -p "$WORK/bin" && cp "$(command -v head)" "$WORK/bin/evince-thumbnailer"
+check "thumbnailer refused before first open" "! '$WORK/bin/evince-thumbnailer' -c 5 '$M/Sketch.pdf' 2>/dev/null"
 check "notebook renders to PDF" "head -c 5 '$M/Sketch.pdf' | grep -q '%PDF-'"
+check "thumbnailer gets an opened document" "'$WORK/bin/evince-thumbnailer' -c 5 '$M/Sketch.pdf' | grep -q '%PDF-'"
 check "subfolder" "ls '$M/Projects' | grep -qx 'Paper.pdf'"
 check ".mode reads" "grep -qx annot '$M/.mode'"
 echo raw > "$M/.mode"
