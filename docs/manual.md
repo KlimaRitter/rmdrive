@@ -315,8 +315,8 @@ Bug reports are very welcome; please open an
 [issue](https://github.com/KlimaRitter/rmdrive/issues/new/choose).
 
 **If a document doesn't open or looks wrong,** let rM Drive write the report:
-click *Report…* on the notification or the app's Overview banner that says it
-didn't open properly, choose *Report a problem…* in the tray menu or at the
+click *Report broken file…* on the notification or the app's Overview banner that says it
+didn't open properly, choose *Report a broken file…* in the tray menu or at the
 bottom of the app's sidebar, or run `rmdrive --report FILE` with a file from the
 rM Drive folder. The report page lists the documents you opened recently, with
 those that didn't open properly marked ⚠. rM Drive looks

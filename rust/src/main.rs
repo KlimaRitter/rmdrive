@@ -86,7 +86,7 @@ struct Options {
     /// too, if needed)
     #[arg(long, alias = "settings")]
     app: bool,
-    /// Report a problem with a document in the reMarkable folder: opens
+    /// Report a broken file in the reMarkable folder: opens
     /// the app with the report filled in, to send as a GitHub issue (without
     /// FILE, on the page that lists documents that recently failed)
     #[arg(long, value_name = "FILE", num_args = 0..=1, default_missing_value = "")]

@@ -492,7 +492,7 @@ pub fn issue_body(description: &str, report: &Report, log_lines: usize) -> Strin
         }
         body.push_str("```\n");
     }
-    body.push_str("\n<sub>Sent with rM Drive's \"Report a problem with a document\".</sub>\n");
+    body.push_str("\n<sub>Sent with rM Drive's \"Report a broken file\".</sub>\n");
     body
 }
 
