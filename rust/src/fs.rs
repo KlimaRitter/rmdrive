@@ -30,6 +30,9 @@ const TTL: Duration = Duration::from_secs(15);
 /// Closed files are kept this long, and at most this many, for a quick reopen
 const RECENT_SECONDS: u64 = 60;
 const RECENT_MAX: usize = 4;
+/// A document that could not be drawn isn't tried again for this long,
+/// since drawing it again gives the same error
+const FAILED_SECONDS: u64 = 600;
 
 const MODE_ID: &str = "MODE_ID";
 /// Desktop trash folders (freedesktop trash spec).  File managers "move to
@@ -119,6 +122,8 @@ struct Inner {
     loading: HashMap<CacheKey, Arc<OnceCell<Arc<Vec<u8>>>>>,
     fh_count: HashMap<u64, u32>,
     prev_read_fail_count: u32,
+    /// Documents that could not be drawn: name, error, when
+    failed: HashMap<CacheKey, (String, String, Instant)>,
 }
 
 pub struct RmFs {
@@ -144,6 +149,7 @@ impl RmFs {
             loading: HashMap::new(),
             fh_count: HashMap::new(),
             prev_read_fail_count: 0,
+            failed: HashMap::new(),
         };
         for id in [ROOT_ID, MODE_ID] {
             let ino = inner.next_inode;
@@ -422,7 +428,11 @@ impl RmFs {
         FileHandle(ino)
     }
 
-    async fn open(&self, ino: u64, flags: i32) -> Result<FileHandle, Errno> {
+    /// Open a file; `person` says whether someone opened it, rather than a
+    /// thumbnail maker or a search indexer (see requester.rs).  Those only
+    /// get contents that are already at hand, so they never start a
+    /// download, a render or a notification, and don't count as recent.
+    async fn open(&self, ino: u64, flags: i32, person: bool) -> Result<FileHandle, Errno> {
         let id = self.get_id(ino)?;
         let writing = flags & libc::O_ACCMODE != libc::O_RDONLY;
         if writing && id != MODE_ID && !id.starts_with(DESKTOP_TRASH_PREFIX) {
@@ -432,7 +442,17 @@ impl RmFs {
         if !self.lock().read_buffers.contains_key(&ino) {
             let node = self.get_by_id(&id).await?;
             let key = self.cache_key(&node);
-            let contents = self.load_shared(&node).await?;
+            let contents = if !person && matches!(node, Node::Cloud(_)) {
+                match self.at_hand(&node) {
+                    Some(c) => c,
+                    None => {
+                        log::debug!("Not opening {} for a thumbnail maker or indexer", node.id());
+                        return Err(Errno::EACCES);
+                    }
+                }
+            } else {
+                self.load_shared(&node).await?
+            };
             let mut i = self.lock();
             i.read_buffers.insert(ino, contents);
             i.read_keys.insert(ino, key);
@@ -478,6 +498,20 @@ impl RmFs {
         rendercache::make_key(item.hash.as_deref(), mode.name(), &settings)
     }
 
+    /// Contents that need no download or render: a file that was just
+    /// closed, or a saved copy on disk.
+    fn at_hand(&self, node: &Node) -> Option<Arc<Vec<u8>>> {
+        let Node::Cloud(item) = node else { return None };
+        let key = self.cache_key(node)?;
+        {
+            let i = self.lock();
+            if let Some((_, contents, _)) = i.recent.iter().find(|(k, _, _)| *k == key) {
+                return Some(contents.clone());
+            }
+        }
+        rendercache::get(self.disk_key(item, key.2).as_deref()).map(Arc::new)
+    }
+
     /// Load contents, reusing a file that was just closed, or one that is
     /// already being loaded for another open.
     async fn load_shared(&self, node: &Node) -> Loaded {
@@ -487,6 +521,14 @@ impl RmFs {
         let key = self.cache_key(node).unwrap();
         let cell = {
             let mut i = self.lock();
+            i.failed.retain(|_, (_, _, when)| when.elapsed().as_secs() <= FAILED_SECONDS);
+            if let Some((name, error, _)) = i.failed.get(&key).cloned() {
+                drop(i);
+                log::debug!("Not drawing {name} again, it failed a moment ago");
+                // Only shown once in a while, like the first time
+                status().notify_report(&format!("Could not show {name}"), &error, &format!("render {}", item.id), &item.id);
+                return Err(Errno::EIO);
+            }
             i.recent.retain(|(_, _, closed)| closed.elapsed().as_secs() <= RECENT_SECONDS);
             if let Some(pos) = i.recent.iter().position(|(k, _, _)| *k == key) {
                 let (_, contents, _) = i.recent.remove(pos).unwrap();
@@ -585,6 +627,9 @@ impl RmFs {
                     Err(AnnotatedError::Render(e)) => {
                         log::error!("{e}");
                         crate::report::problem(&item.id, &name, &e);
+                        if let Some(key) = self.cache_key(node) {
+                            self.lock().failed.insert(key, (name.clone(), e.clone(), Instant::now()));
+                        }
                         status().notify_report(&format!("Could not show {name}"), &e, &format!("render {}", item.id), &item.id);
                         return Err(Errno::EIO);
                     }
@@ -1019,8 +1064,9 @@ impl Filesystem for FuseHandler {
         });
     }
 
-    fn open(&self, _req: &Request, ino: INodeNo, flags: OpenFlags, _kill: bool, reply: ReplyOpen) {
-        spawn!(self, fs, match fs.open(ino.0, flags.0).await {
+    fn open(&self, req: &Request, ino: INodeNo, flags: OpenFlags, _kill: bool, reply: ReplyOpen) {
+        let person = !crate::requester::is_background(req.pid());
+        spawn!(self, fs, match fs.open(ino.0, flags.0, person).await {
             // direct_io: the size we gave doesn't have to be right
             Ok(fh) => reply.opened(fh, FopenFlags::FOPEN_DIRECT_IO),
             Err(e) => reply.error(e),

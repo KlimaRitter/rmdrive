@@ -241,6 +241,12 @@ exact version and to your rendering settings, so an outdated copy is never
 shown. The folder is limited to 1 GB by default, and the copies unused for
 longest are removed first. Logging out deletes it.
 
+File previews and desktop search (Dolphin and Nautilus thumbnails, KDE Baloo,
+GNOME LocalSearch/Tracker) only see documents you have already opened once.
+They never make rM Drive download or draw a document in the background, so
+they can't fill your screen with notifications. A document that could not be
+drawn is not tried again for 10 minutes.
+
 ## Settings
 
 The [rM Drive app](#the-rm-drive-app) changes all of these. They live in `~/.config/rmdrive/config.ini`. Run `rmdrive --write-config` to
