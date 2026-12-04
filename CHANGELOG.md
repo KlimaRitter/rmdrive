@@ -1,0 +1,38 @@
+# Changelog
+
+The version number lives in one place, `Cargo.toml`. To release, set it
+there, move the notes below under a heading with the version and date, and
+tag the commit (`v1.0.0`).
+
+## Unreleased (planned as 1.0.0)
+
+The first stable release of rM Drive, the successor of Robert Schroll's
+RMfuse for today's reMarkable Cloud.
+
+- **Your reMarkable Cloud as a folder**, with documents as PDFs that include
+  your handwriting, or as the original files, the tablet's `.zip` or metadata
+  (`.mode`). Copy PDFs and EPUBs in to upload them; rename, move and delete
+  with any file manager.
+- **Backups** of every document, with its handwriting, kept up to date in a
+  local folder.
+- **One app window** for setup, settings, backups and status, plus a tray
+  icon (which can be hidden) and notifications. Uses the desktop's own title
+  bar on GNOME.
+- **Report a problem**: writes a GitHub issue for a document that doesn't
+  open or looks wrong, with anonymised files to attach.
+- **Installer and updates**: one command installs a single ready-made program
+  for x86_64 and ARM64 (glibc 2.28 or newer); updates are offered in the app,
+  `--uninstall` removes it, and every pull request gets a test build
+  (`--pr N`). Older Python installations and RMfuse are taken over with
+  their login and settings.
+- **Rewritten in Rust**: about a third of the memory, mounts in milliseconds,
+  draws handwriting about four times faster, and needs no Python or libfuse.
+- Thumbnail makers and file indexers no longer make it download and draw
+  documents in the background.
+- Licensed under the GNU GPL v3 or later; the MIT notices of RMfuse and rmapy
+  are kept in `LICENSES/`.
+
+### Removed
+
+- The Python version (`rmdrive/`, its tests and `pyproject.toml`). It is in the
+  git history up to commit f19dbd7.

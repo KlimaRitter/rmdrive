@@ -1,4 +1,2 @@
-__pycache__
-build/
-dist/
-.vscode
+target/
+__pycache__/
