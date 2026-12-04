@@ -130,34 +130,6 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
 }
 @media (prefers-reduced-motion: reduce) { .pen path { animation: none; stroke-dashoffset: 0; } .step.on { animation: none; } }
 
-/* ---- Preview variants (only one stays) ---- */
-/* B: portrait, like holding a reMarkable upright; the page list becomes the slim toolbar */
-@media (min-width: 761px) {
-body.v-b .card { grid-template-columns: 64px 1fr; width: min(700px, 100vw - 72px); height: min(900px, 100vh - 40px);
-                 border-width: 14px 14px 32px 14px; }
-body.v-b aside { padding: 18px 0; align-items: center; border-right: 1px solid var(--line); }
-body.v-b .brand { font-size: 0; gap: 0; }
-body.v-b .pen, body.v-b .progress .t, body.v-b aside footer { display: none; }
-body.v-b ol.progress { margin-top: 26px; gap: 10px; }
-body.v-b .step { padding: 34px 40px 18px; }
-body.v-b .step.on, body.v-b #overview.on { grid-template-columns: 1fr; align-content: start; gap: 22px; }
-body.v-b .step.on > .shot { order: -1; }
-body.v-b .shot img { max-height: 340px; }
-body.v-b .nav { padding: 12px 40px 16px; border-top-width: 1px; border-top-color: var(--line); }
-body.v-b .stylus { top: 22%; height: 52%; }
-}
-@media (max-width: 760px) { body.v-b .card { border-width: 9px 9px 22px; } }
-/* C: landscape like A, but on lined paper with a blue marker under each heading, and an e-ink flash when turning the page */
-body.v-c .step { background: repeating-linear-gradient(transparent 0 31px, var(--line) 31px 32px) 0 6px / 100% 32px local; }
-body.v-c .step h1, body.v-c .step h2 { display: inline; background: linear-gradient(transparent 62%, color-mix(in srgb, var(--mark) 30%, transparent) 62% 92%, transparent 92%); }
-body.v-c .step h1::after, body.v-c .step h2::after { content: ""; display: block; height: 12px; }
-body.v-c .rowset, body.v-c .note, body.v-c pre { background: var(--panel); }
-body.v-c .shot { box-shadow: 4px 4px 0 var(--text); border-color: var(--text); }
-body.v-c main::after { content: ""; position: absolute; inset: 0; background: var(--text); opacity: 0; pointer-events: none; }
-body.v-c main { position: relative; }
-body.v-c main.flash::after { animation: eink .32s steps(2, jump-none); }
-@keyframes eink { 0% { opacity: .9; } 100% { opacity: 0; } }
-body.v-c .step.on { animation: none; }
 </style>
 </head>
 <body>
@@ -263,7 +235,6 @@ body.v-c .step.on { animation: none; }
 <div class="stylus" aria-hidden="true"></div>
 </div>
 <script>
-const variant = new URLSearchParams(location.search).get('v'); if (variant) document.body.classList.add('v-' + variant);
 const panels = [...document.querySelectorAll('.step')];
 const links = [...document.querySelectorAll('#nav a')];
 const ids = panels.map(p => p.id);
@@ -277,7 +248,6 @@ function show(i, push) {
     n === current ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   });
   panels[current].scrollTop = 0;
-  if (push && variant === 'c') { const m = document.querySelector('main'); m.classList.remove('flash'); void m.offsetWidth; m.classList.add('flash'); }
   links[current].scrollIntoView({ block: 'nearest', inline: 'nearest' });   // Phones: the list follows
   document.getElementById('prev').hidden = current === 0;
   const next = panels[(current + 1) % ids.length].dataset.title;
