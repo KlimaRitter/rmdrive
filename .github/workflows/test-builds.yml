@@ -1,0 +1,22 @@
+name: Remove test build
+
+# A pull request's test build (the prerelease "pr-<number>", see rust.yml)
+# goes when the pull request is closed or merged.
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  remove:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Delete the release and its tag
+        run: gh release delete "pr-${{ github.event.pull_request.number }}" --cleanup-tag --yes || true

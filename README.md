@@ -112,6 +112,18 @@ cargo build --release
 
 The earlier Python version is kept in `rmdrive/` and `tests/` for reference.
 
+**Trying a pull request without building it:** every pull request gets a
+test build a few minutes after each push, and its page says how to install
+it:
+
+```
+curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash -s -- --pr 38
+```
+
+Its version shows as, for example, `0.6.0-pr38`. To go back, run the
+installer again without `--pr`, or install the update rM Drive offers. A test
+build is removed once its pull request is closed.
+
 ## Where this project comes from
 
 RMfuse was created by **Robert Schroll** in 2020–2021
