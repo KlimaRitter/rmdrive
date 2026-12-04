@@ -667,8 +667,9 @@ fn connect_callbacks(ui: &AppWindow, shared: &Rc<Shared>) {
                     c.set_connecting(false);
                     match result {
                         Ok(()) => {
+                            // Stay on this step: it now shows the tablet
+                            // being plugged in; "Next" goes on.
                             c.set_logged_in(true);
-                            c.set_setup_step(2);
                             let shared2 = current();
                             start(&ui, &shared2);
                             refresh(&ui, &shared2, true);

@@ -1,4 +1,9 @@
-# rM Drive
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/rmdrive-wortmarke-dunkel.gif">
+    <img src="docs/brand/rmdrive-wortmarke-hell.gif" alt="rM Drive" width="440">
+  </picture>
+</h1>
 
 **Your reMarkable Cloud as an ordinary folder on your Linux computer.**
 Moving files to and from your tablet is as easy as with a USB stick.

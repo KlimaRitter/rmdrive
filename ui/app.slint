@@ -3,6 +3,7 @@
 // paper colours and dark accents, in light and dark.
 
 import { Button, ComboBox, LineEdit, ScrollView, TextEdit, Palette } from "std-widgets.slint";
+import "../assets/fonts/SourceSerif4-Semibold.ttf";
 
 // A document that recently didn't open
 export struct ProblemItem {
@@ -251,6 +252,161 @@ component Divider inherits Rectangle {
 }
 
 // A page's heading and a sentence under it.
+// The rM Drive logo animation (same as docs/brand/logo-animation.js):
+// the tablet drops in, its plug disappears behind the line, and the moment
+// it clicks in "Drive" slides out next to "rM".  Plays once, then shows
+// the finished logo.  Call play() to start it again.
+component LogoAnimation inherits Rectangle {
+    // Width; the logo is 11:4 (the name beside the tablet)
+    in property <length> size: 330px;
+    // Start already finished, for places where it shouldn't move
+    in property <bool> still: false;
+    width: root.size;
+    height: root.size * 120 / 330;
+
+    property <bool> playing: false;
+    property <duration> start-tick;
+    property <float> t: root.playing ? (animation-tick() - root.start-tick) / 1s : 10;
+    public function play() {
+        root.start-tick = animation-tick();
+        root.playing = true;
+    }
+    init => {
+        if (!root.still) {
+            root.play();
+        }
+    }
+    Timer {
+        interval: 3200ms;
+        running: root.playing;
+        triggered => { root.playing = false; }
+    }
+
+    // Timeline (seconds): fall from t0, click in at t1
+    property <float> t0: 0.3;
+    property <float> t1: 1.1;
+    pure function c(x: float) -> float { return clamp(x, 0, 1); }
+    pure function eo(x: float) -> float { return 1 - (1 - x) * (1 - x) * (1 - x); }
+    property <float> fall: Math.pow(c((root.t - root.t0) / (root.t1 - root.t0)), 3);
+    property <float> settle: root.t > root.t1 && root.t < root.t1 + 0.22
+        ? 1.2 * Math.sin((root.t - root.t1) / 0.22 * 180deg) * (1 - (root.t - root.t1) / 0.22) : 0;
+    property <float> jolt: root.t > root.t1 && root.t < root.t1 + 0.18 ? 1.5 * Math.sin((root.t - root.t1) / 0.18 * 180deg) : 0;
+    property <float> slide: eo(c((root.t - root.t1) / 0.45));
+    property <float> writing: eo(c((root.t - root.t1 - 0.15) / 1.0));
+    property <float> underline: eo(c((root.t - 2.3) / 0.4));
+    property <float> fade-in: c(root.t / root.t0);
+
+    // Drawn on a 330 × 120 grid; the logo's own 128 grid sits at
+    // (16, 10), scaled by 0.86.
+    property <length> u: root.size / 330;
+    property <length> lu: root.u * 0.86;
+    property <length> lx: 16 * root.u;
+    property <length> ly: 10 * root.u + (-15 + 17 * root.fall + root.settle) * root.lu;
+
+    Rectangle {
+        // Everything below the line is hidden: the plug goes "in"
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: 10 * root.u + 108 * root.lu;
+        clip: true;
+        opacity: root.fade-in;
+        Image {
+            x: root.lx;
+            y: root.ly;
+            width: 128 * root.lu;
+            height: 128 * root.lu;
+            source: @image-url("../assets/brand/logo-plug.svg");
+            accessible-role: none;
+        }
+
+        Image {
+            x: root.lx;
+            y: root.ly;
+            width: 128 * root.lu;
+            height: 128 * root.lu;
+            source: @image-url("../assets/brand/logo-body.svg");
+            accessible-role: none;
+        }
+
+        // Handwriting, revealed left to right
+        Rectangle {
+            x: root.lx + 37 * root.lu;
+            y: root.ly + 20 * root.lu;
+            width: 37 * root.lu * root.writing;
+            height: 50 * root.lu;
+            clip: true;
+            Image {
+                x: -37 * root.lu;
+                y: -20 * root.lu;
+                width: 128 * root.lu;
+                height: 128 * root.lu;
+                source: @image-url("../assets/brand/logo-writing.svg");
+                accessible-role: none;
+            }
+        }
+
+        Rectangle {
+            x: root.lx + 37.75 * root.lu;
+            y: root.ly + 69.75 * root.lu;
+            width: max(4.5 * root.lu, 36.5 * root.lu * root.underline);
+            height: 4.5 * root.lu;
+            border-radius: 2.25 * root.lu;
+            background: #3584e4;
+            opacity: root.underline > 0 ? 1 : 0;
+        }
+    }
+
+    Rectangle {
+        x: root.lx + 10 * root.lu;
+        y: 10 * root.u + 108 * root.lu;
+        width: 104 * root.lu;
+        height: 1.6 * root.lu;
+        border-radius: 0.8 * root.lu;
+        background: Theme.dark ? #5e5c64 : #c0bfbc;
+        opacity: root.fade-in;
+    }
+
+    // "rM" beside the tablet; "Drive" slides out from behind it
+    property <length> gap: 10 * root.u;
+    property <length> rm-x: 122 * root.u;
+    property <length> rm-end: root.rm-x;
+    property <length> text-y: 37 * root.u;
+    rm := Text {
+        x: root.rm-x + root.jolt * 0.6 * root.u;
+        y: root.text-y + root.jolt * root.u;
+        text: "rM";
+        font-family: "Source Serif 4";
+        font-weight: 600;
+        font-size: 44 * root.u;
+        color: Theme.text;
+        opacity: root.fade-in;
+        accessible-role: none;
+    }
+
+    Rectangle {
+        x: root.rm-x + rm.preferred-width + 2 * root.u;
+        y: root.text-y - 10 * root.u;
+        width: root.width - self.x;
+        height: 70 * root.u;
+        clip: true;
+        drive := Text {
+            x: root.rm-end + rm.preferred-width + root.gap - parent.x - 30 * root.u * (1 - root.slide);
+            y: 10 * root.u;
+            text: "Drive";
+            font-family: "Source Serif 4";
+        font-weight: 600;
+            font-size: 44 * root.u;
+            color: Theme.text;
+            opacity: root.slide;
+            accessible-role: none;
+        }
+    }
+
+    accessible-role: image;
+    accessible-label: "rM Drive";
+}
+
 component Heading inherits VerticalLayout {
     in property <string> title;
     in property <string> lede;
@@ -1289,6 +1445,14 @@ component ConnectStep inherits VerticalLayout {
         lede: Ctl.logged-in ? "This computer is connected to your reMarkable account." : "rM Drive needs a one-time code from your reMarkable account. It only works once, and you only need it now.";
     }
 
+    // Connecting is plugging the tablet in
+    if Ctl.logged-in: HorizontalLayout {
+        alignment: center;
+        LogoAnimation {
+            size: 340px;
+        }
+    }
+
     if !Ctl.logged-in: Card {
         VerticalLayout {
             padding: 20px;
@@ -1386,23 +1550,17 @@ component SetupFlow inherits Rectangle {
 
                     if Ctl.setup-step == 0: VerticalLayout {
                         spacing: 22px;
+                        HorizontalLayout {
+                            alignment: center;
+                            LogoAnimation {
+                                size: 340px;
+                            }
+                        }
+
                         Heading {
                             kicker: "Welcome";
                             title: "Welcome to rM Drive";
                             lede: "Your reMarkable becomes a folder on this computer. Drop PDFs and EPUBs in to send them to the tablet; drag documents out to get your handwriting as a PDF.";
-                        }
-
-                        Rectangle {
-                            border-radius: 6px;
-                            border-width: 1px;
-                            border-color: Theme.line;
-                            clip: true;
-                            Image {
-                                source: @image-url("../assets/files.png");
-                                width: parent.width;
-                                image-fit: contain;
-                            }
-                            height: self.width * 480 / 1180;
                         }
                     }
 
