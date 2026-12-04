@@ -125,7 +125,7 @@ case "$(uname -m)" in
     x86_64|amd64) ARCH=x86_64 ;;
     aarch64|arm64) ARCH=aarch64 ;;
     *) fail "there is no ready-made rM Drive for $(uname -m) yet; build it from source with
-    git clone $REPO && cd rmdrive/rust && cargo build --release" ;;
+    git clone $REPO && cd rmdrive && cargo build --release" ;;
 esac
 
 # 1. FUSE ----------------------------------------------------------------------

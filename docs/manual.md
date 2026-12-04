@@ -26,8 +26,9 @@ You are welcome to [read the script](../install.sh) first. It:
 
 The program needs nothing beyond the C library every desktop distribution
 has (glibc 2.28 or newer: from Debian 10, Ubuntu 18.10, Fedora 29 and RHEL 8
-on), so it runs on any current Linux distribution. An earlier installation of the Python version of rM Drive, or of
-RMfuse, is replaced, keeping your login and settings.
+on), so it runs on any current Linux distribution. An earlier installation of
+rM Drive's older Python version, or of RMfuse, is replaced, keeping your login
+and settings.
 
 Updates are offered in rM Drive's menu; running the installer again updates
 too. To remove rM Drive, see [Uninstalling](#uninstalling).
@@ -41,7 +42,7 @@ Or build it yourself with [Rust](https://rustup.rs):
 
 ```
 git clone https://github.com/KlimaRitter/rmdrive.git
-cd rmdrive/rust
+cd rmdrive
 cargo build --release      # the program is target/release/rmdrive
 ```
 
@@ -299,15 +300,6 @@ computer stays listed among your devices on
 
 - `journalctl --user -u rmdrive` shows the log of the autostart service. For
   rM Drive started by hand, use `rmdrive -v ~/reMarkable` and watch the terminal.
-- For developers, two tools from the Python version (kept in `rmdrive/` for
-  reference) can help with rendering or sync problems:
-  `python -m rmdrive.diagnose DOCUMENT.zip`, run from a checkout of this
-  repository with the Python version's dependencies installed, prints
-  page sizes, layout settings and where the handwriting is on each page. It
-  helps when annotations appear in the wrong place, and doesn't print the
-  document's text. Get the `.zip` from `raw` mode.
-  `python -m rmdrive.cloud.checkhash` checks, without changing anything, that
-  rM Drive addresses files the same way your cloud does.
 
 ## Reporting problems
 
@@ -368,24 +360,53 @@ For other problems, the output of `journalctl --user -u rmdrive` (see
 
 ## Development
 
-rM Drive is in `rust/`; see [rust/README.md](../rust/README.md) for how it is
-organised.
+rM Drive is written in Rust. To build and test it:
 
 ```
-cd rust
 cargo test                       # unit tests
-cargo build --release
+cargo build --release            # the program is target/release/rmdrive
+cargo build --release --no-default-features   # the same, without the app window
+sudo tests/e2e.sh                # mounts the folder for real against an imitation cloud
 ```
 
-Two further tests reuse the Python version's in-memory imitation of the
-reMarkable Cloud and its renderer, so they need neither an account nor
-network access, but do need the Python dependencies (`poetry install -E
-pyfuse3`):
+`tests/e2e.sh` runs a debug build (`cargo build` first) against
+`tests/fake_cloud.py`, an imitation of the reMarkable Cloud that needs only
+Python 3, no account and no network. Run it under `dbus-run-session` to
+include the report tests.
 
-```
-python rust/tests/compare_render.py         # draws documents with both versions, compares the pages
-sudo PYTHON=python rust/tests/e2e.sh        # mounts the folder for real against the imitation cloud
-```
+### How the code is organised
 
-The Python version and its tests (`poetry run pytest`) are kept in
-`rmdrive/` and `tests/` for reference.
+| Where | What |
+|---|---|
+| `src/cloud/` | the reMarkable Cloud client (sync v3/v4: root, blobs and index files, conflict retries, token renewal), with reqwest and rustls |
+| `src/fs.rs` | the folder itself, with [fuser](https://github.com/cberner/fuser) and no libfuse: all modes, `.mode`, uploads, raw zip import, rename, move, delete, desktop trash |
+| `src/render/` | handwriting: its own parser for v6 and v3/v5 `.rm` pages, pens, templates (built-in, `.template`, SVG, PNG), typed text, merged into the PDF with lopdf |
+| `src/backup.rs` | incremental backups |
+| `src/desktop.rs` | tray icon (ksni), notifications and the file manager (zbus) |
+| `src/app_window.rs`, `ui/app.slint`, `src/app.rs` | the app window: setup, settings and status |
+| `src/ipc.rs` | the D-Bus interface between the app window and the running rM Drive (`io.github.KlimaRitter.rmdrive`) |
+| `src/report.rs`, `src/anonymize.rs` | *Report a problem* |
+| `src/service.rs`, `src/updates.rs`, `src/migrate.rs` | autostart, the update check, taking over older installations |
+| `assets/` | fonts and icons built into the program |
+
+The app window is drawn with [Slint](https://slint.dev), used under its
+royalty-free license (the Account page credits it with "Made with Slint").
+Slint loads X11 or Wayland, fontconfig and OpenGL only when the window opens,
+so rM Drive still runs where they are missing.
+
+rM Drive keeps its files where the Python version and RMfuse did, so it takes
+over from them without losing anything:
+
+- `~/.config/rmdrive/auth.json`: the login (the old `~/.config/rmcl` login is read too)
+- `~/.config/rmdrive/config.ini`: settings
+- `~/.cache/rmdrive/cache.db` and `~/.cache/rmdrive/rendered`: the file list and rendered PDFs
+- backups with `.rmdrive-backup.json`, the systemd unit `rmdrive.service`, the app menu entry
+
+### Releases
+
+`.github/workflows/rust.yml` builds every change for x86_64 and ARM64 against
+glibc 2.28 (with `cargo zigbuild`), so the program links only libc and libm and
+runs on every current distribution. From master, the binaries are published
+as the `latest` release, which `install.sh` downloads and the update check
+follows. Every pull request gets a test build, installed with
+`install.sh --pr NUMBER`.
