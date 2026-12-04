@@ -139,7 +139,6 @@ fn run_window(report: Option<String>) -> i32 {
         return 0;
     };
 
-    let _ = slint::set_xdg_app_id(APP_ID);
     let ui = match AppWindow::new() {
         Ok(ui) => ui,
         Err(e) => {
@@ -148,6 +147,12 @@ fn run_window(report: Option<String>) -> i32 {
             return 1;
         }
     };
+    // Only works once Slint's backend exists, which AppWindow::new() sets
+    // up, and before the window is shown.  Called earlier, it fails quietly
+    // and the dock shows a generic icon instead of rM Drive's.
+    if let Err(e) = slint::set_xdg_app_id(APP_ID) {
+        eprintln!("Could not set the window's app id: {e}");
+    }
     let settings = config::load();
     let mountpoint = paths::expand_user(if settings.mountpoint.is_empty() {
         migrate::NEW_MOUNTPOINT
