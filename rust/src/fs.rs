@@ -39,6 +39,13 @@ const MODE_ID: &str = "MODE_ID";
 /// the reMarkable trash.
 const DESKTOP_TRASH_PREFIX: &str = "DESKTOP_TRASH:";
 
+/// Whether a process reads files for thumbnails or search, rather than for
+/// someone looking at them.
+fn is_background_reader(pid: u32) -> bool {
+    let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default().to_lowercase();
+    ["thumb", "tracker", "localsearch", "baloo", "gvfsd-metadata"].iter().any(|w| comm.contains(w))
+}
+
 fn is_desktop_trash_name(name: &[u8]) -> bool {
     let Some(rest) = name.strip_prefix(b".Trash") else { return false };
     rest.is_empty() || (rest.len() > 1 && rest[0] == b'-' && rest[1..].iter().all(u8::is_ascii_digit))
@@ -422,7 +429,9 @@ impl RmFs {
         FileHandle(ino)
     }
 
-    async fn open(&self, ino: u64, flags: i32) -> Result<FileHandle, Errno> {
+    /// Open a file; `person` says whether someone opened it (rather than a
+    /// thumbnailer or a search indexer), for the list of recent documents.
+    async fn open(&self, ino: u64, flags: i32, person: bool) -> Result<FileHandle, Errno> {
         let id = self.get_id(ino)?;
         let writing = flags & libc::O_ACCMODE != libc::O_RDONLY;
         if writing && id != MODE_ID && !id.starts_with(DESKTOP_TRASH_PREFIX) {
@@ -431,6 +440,11 @@ impl RmFs {
         // Get the contents once, in anticipation of many reads
         if !self.lock().read_buffers.contains_key(&ino) {
             let node = self.get_by_id(&id).await?;
+            if let (Node::Cloud(item), true) = (&node, person) {
+                if !item.is_folder() {
+                    crate::report::opened(&item.id, &item.name());
+                }
+            }
             let key = self.cache_key(&node);
             let contents = self.load_shared(&node).await?;
             let mut i = self.lock();
@@ -555,6 +569,7 @@ impl RmFs {
             Node::Cloud(i) => i.clone(),
         };
         let name = item.name();
+        crate::report::trying(&item.id);
         let busy = status().busy(&format!("Opening {name}"));
         let mode = self.mode();
         let cloud_err = |e: CloudError| {
@@ -1019,8 +1034,9 @@ impl Filesystem for FuseHandler {
         });
     }
 
-    fn open(&self, _req: &Request, ino: INodeNo, flags: OpenFlags, _kill: bool, reply: ReplyOpen) {
-        spawn!(self, fs, match fs.open(ino.0, flags.0).await {
+    fn open(&self, req: &Request, ino: INodeNo, flags: OpenFlags, _kill: bool, reply: ReplyOpen) {
+        let person = !is_background_reader(req.pid());
+        spawn!(self, fs, match fs.open(ino.0, flags.0, person).await {
             // direct_io: the size we gave doesn't have to be right
             Ok(fh) => reply.opened(fh, FopenFlags::FOPEN_DIRECT_IO),
             Err(e) => reply.error(e),

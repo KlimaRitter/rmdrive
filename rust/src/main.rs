@@ -84,8 +84,9 @@ struct Options {
     #[arg(long, alias = "settings")]
     app: bool,
     /// Report a problem with a document in the reMarkable folder: opens
-    /// the app with the report filled in, to send as a GitHub issue
-    #[arg(long, value_name = "FILE")]
+    /// the app with the report filled in, to send as a GitHub issue (without
+    /// FILE, on the page that lists documents that recently failed)
+    #[arg(long, value_name = "FILE", num_args = 0..=1, default_missing_value = "")]
     report: Option<String>,
     /// Render a raw document zip to a PDF (for testing the renderer)
     #[arg(long, hide = true, num_args = 2, value_names = ["ZIP", "PDF"])]
@@ -119,7 +120,7 @@ fn real_main() -> i32 {
         {
             // A file in the folder, or (from a notification) a document id
             let path = std::path::Path::new(file);
-            let target = if path.exists() {
+            let target = if !file.is_empty() && path.exists() {
                 std::path::absolute(path).map(|p| p.display().to_string()).unwrap_or_else(|_| file.clone())
             } else {
                 file.clone()

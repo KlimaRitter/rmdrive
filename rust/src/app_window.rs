@@ -199,7 +199,7 @@ fn run_window(report: Option<String>) -> i32 {
     if let Some(target) = report {
         if logged_in {
             c.set_setup(false);
-            report_pick(&ui, &shared, target);
+            show_report_for(&ui, &shared, target);
         }
     }
     // Reports asked for by a notification or `rmdrive --report` while open
@@ -210,7 +210,7 @@ fn run_window(report: Option<String>) -> i32 {
             while let Ok(target) = report_requests.try_recv() {
                 if let Some(ui) = weak.upgrade() {
                     ctl(&ui).set_setup(false);
-                    report_pick(&ui, &shared, target);
+                    show_report_for(&ui, &shared, target);
                     let _ = ui.window().show();
                 }
             }
@@ -281,6 +281,10 @@ fn show(ui: &AppWindow, shared: &Shared, v: &Value, all: bool) {
     c.set_backing_up(b("backing_up"));
     c.set_update_available(b("update_available"));
     c.set_can_update(b("can_update"));
+    let recent = v["problems"].as_array().and_then(|p| p.first());
+    let field = |k: &str| recent.and_then(|p| p[k].as_str()).unwrap_or("").to_string();
+    c.set_recent_problem_id(field("id").into());
+    c.set_recent_problem_name(field("name").into());
     if running {
         c.set_status_text(s("status_text").into());
         c.set_status_state(s("status_state").into());
@@ -673,6 +677,15 @@ fn connect_callbacks(ui: &AppWindow, shared: &Rc<Shared>) {
     }));
 }
 
+/// The report page for a document, or with "" the list to pick one from.
+fn show_report_for(ui: &AppWindow, shared: &Rc<Shared>, target: String) {
+    if target.is_empty() {
+        open_report_page(ui, shared);
+    } else {
+        report_pick(ui, shared, target);
+    }
+}
+
 /// Show the report page, listing the documents that recently didn't open.
 fn open_report_page(ui: &AppWindow, shared: &Rc<Shared>) {
     let c = ctl(ui);
@@ -682,12 +695,13 @@ fn open_report_page(ui: &AppWindow, shared: &Rc<Shared>) {
     let Some(conn) = shared.conn.clone() else { return };
     let weak = ui.as_weak();
     shared.rt.spawn(async move {
-        let list = async { SettingsProxy::new(&conn).await?.problems().await }.await;
+        let list = async { SettingsProxy::new(&conn).await?.recent().await }.await;
         let list: Value = list.ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
         let items: Vec<(String, String, String, String)> = list
             .as_array()
             .into_iter()
             .flatten()
+            .take(8)
             .map(|p| {
                 let s = |k: &str| p[k].as_str().unwrap_or("").to_string();
                 (s("id"), s("name"), s("error"), s("when"))

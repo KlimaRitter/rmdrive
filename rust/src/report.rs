@@ -24,7 +24,7 @@ use crate::{app, config, paths, render, updates};
 pub const ISSUE_URL: &str = "https://github.com/KlimaRitter/rmdrive/issues/new";
 /// Browsers and GitHub refuse longer links
 const MAX_URL: usize = 7500;
-const MAX_PROBLEMS: usize = 10;
+const MAX_RECENT: usize = 15;
 const MAX_LOG_LINES: usize = 400;
 /// Shown in a report instead of the document's name
 pub const HIDDEN_NAME: &str = "<document>";
@@ -32,8 +32,18 @@ pub const HIDDEN_NAME: &str = "<document>";
 pub const ACTION_PREFIX: &str = "rmdrive-report:";
 const RENDER_TIMEOUT: Duration = Duration::from_secs(120);
 
-// Recent problems ------------------------------------------------------------
+// Recently opened documents --------------------------------------------------
 
+/// A document opened lately, and what went wrong the last time, if anything
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct Recent {
+    pub id: String,
+    pub name: String,
+    pub error: Option<String>,
+    pub when: f64,
+}
+
+/// The same as `Recent`, for documents that didn't open
 #[derive(Clone, Debug)]
 pub struct Problem {
     pub id: String,
@@ -42,31 +52,96 @@ pub struct Problem {
     pub when: f64,
 }
 
-fn problems_list() -> &'static Mutex<VecDeque<Problem>> {
-    static P: OnceLock<Mutex<VecDeque<Problem>>> = OnceLock::new();
-    P.get_or_init(|| Mutex::new(VecDeque::new()))
+fn recent_file() -> PathBuf {
+    paths::cache_home().join("rmdrive").join("recent.json")
+}
+
+fn recent_list() -> &'static Mutex<Option<VecDeque<Recent>>> {
+    static R: OnceLock<Mutex<Option<VecDeque<Recent>>>> = OnceLock::new();
+    R.get_or_init(|| Mutex::new(None))
+}
+
+/// Change the list (read from disk the first time), then save it.
+fn with_recent<T>(f: impl FnOnce(&mut VecDeque<Recent>) -> T) -> T {
+    let mut guard = recent_list().lock().unwrap_or_else(|e| e.into_inner());
+    let list = guard.get_or_insert_with(|| {
+        std::fs::read(recent_file()).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
+    });
+    let before = serde_json::to_vec(&*list).unwrap_or_default();
+    let result = f(list);
+    list.truncate(MAX_RECENT);
+    let after = serde_json::to_vec(&*list).unwrap_or_default();
+    if before != after && !cfg!(test) {
+        let path = recent_file();
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, after);
+    }
+    result
+}
+
+/// Move a document to the top of the list, keeping what is known about it.
+fn touch(list: &mut VecDeque<Recent>, id: &str, name: &str) -> Recent {
+    let pos = list.iter().position(|r| r.id == id);
+    let mut entry = pos
+        .and_then(|p| list.remove(p))
+        .unwrap_or(Recent { id: id.into(), name: name.into(), error: None, when: 0.0 });
+    entry.name = name.into();
+    entry.when = crate::cloud::api::now_ts();
+    entry
+}
+
+/// Someone opened a document.
+pub fn opened(id: &str, name: &str) {
+    with_recent(|list| {
+        let entry = touch(list, id, name);
+        list.push_front(entry);
+    });
+}
+
+/// A document is being downloaded or drawn afresh: forget an earlier error.
+pub fn trying(id: &str) {
+    with_recent(|list| {
+        if let Some(r) = list.iter_mut().find(|r| r.id == id) {
+            r.error = None;
+        }
+    });
 }
 
 /// Remember that a document could not be opened or drawn.
 pub fn problem(id: &str, name: &str, error: &str) {
-    let mut list = problems_list().lock().unwrap_or_else(|e| e.into_inner());
-    list.retain(|p| p.id != id);
-    list.push_front(Problem { id: id.into(), name: name.into(), error: error.into(), when: crate::cloud::api::now_ts() });
-    list.truncate(MAX_PROBLEMS);
+    with_recent(|list| {
+        let mut entry = touch(list, id, name);
+        entry.error = Some(error.into());
+        list.push_front(entry);
+    });
+}
+
+pub fn recent() -> Vec<Recent> {
+    with_recent(|list| list.iter().cloned().collect())
 }
 
 pub fn problems() -> Vec<Problem> {
-    problems_list().lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+    recent()
+        .into_iter()
+        .filter_map(|r| r.error.map(|error| Problem { id: r.id, name: r.name, error, when: r.when }))
+        .collect()
 }
 
-/// The recent problems as JSON, for the app window.
+fn entry_json(id: &str, name: &str, error: Option<&str>, when: f64) -> Value {
+    json!({"id": id, "name": name, "error": error.unwrap_or(""), "when": ago(when)})
+}
+
+/// Recently opened documents, newest first, as JSON for the app window;
+/// "error" is empty for those that opened fine.
+pub fn recent_json() -> Value {
+    Value::Array(recent().iter().map(|r| entry_json(&r.id, &r.name, r.error.as_deref(), r.when)).collect())
+}
+
+/// Documents whose last open failed, newest first, as JSON.
 pub fn problems_json() -> Value {
-    Value::Array(
-        problems()
-            .into_iter()
-            .map(|p| json!({"id": p.id, "name": p.name, "error": p.error, "when": ago(p.when)}))
-            .collect(),
-    )
+    Value::Array(problems().iter().map(|p| entry_json(&p.id, &p.name, Some(&p.error), p.when)).collect())
 }
 
 // Recent log lines -------------------------------------------------------------
@@ -520,14 +595,22 @@ mod tests {
     }
 
     #[test]
-    fn remembers_problems_newest_first() {
+    fn remembers_recent_documents_and_their_problems() {
         problem("t-1", "One", "broke");
-        problem("t-2", "Two", "broke too");
+        opened("t-2", "Two");
         problem("t-1", "One", "broke again");
+        opened("t-3", "Three");
+        let r: Vec<_> = recent().into_iter().filter(|r| r.id.starts_with("t-")).collect();
+        let ids: Vec<_> = r.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["t-3", "t-1", "t-2"]);
+        assert_eq!(r[1].error.as_deref(), Some("broke again"));
+        assert_eq!(r[2].error, None);
         let p: Vec<_> = problems().into_iter().filter(|p| p.id.starts_with("t-")).collect();
-        assert_eq!(p[0].id, "t-1");
-        assert_eq!(p[0].error, "broke again");
-        assert_eq!(p[1].id, "t-2");
-        assert_eq!(p.len(), 2);
+        assert_eq!(p.len(), 1);
+        // Opening it again keeps the mark until it's drawn afresh
+        opened("t-1", "One");
+        assert_eq!(recent()[0].error.as_deref(), Some("broke again"));
+        trying("t-1");
+        assert_eq!(recent()[0].error, None);
     }
 }

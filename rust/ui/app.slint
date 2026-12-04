@@ -105,6 +105,10 @@ export global Ctl {
     // Reporting a document (page 5): 0 pick one, 1 check and send,
     // 2 finish in the browser
     in property <[ProblemItem]> report-problems;
+    // The newest document that didn't open, for a banner on the Overview
+    in property <string> recent-problem-id;
+    in property <string> recent-problem-name;
+    in-out property <string> dismissed-problem-id;
     in-out property <int> report-step;
     in property <bool> report-loading;
     in property <string> report-name;
@@ -516,6 +520,21 @@ component OverviewPage inherits Page {
         }
     }
 
+    if Ctl.recent-problem-id != "" && Ctl.recent-problem-id != Ctl.dismissed-problem-id: Banner {
+        text: "\u{201C}" + Ctl.recent-problem-name + "\u{201D} didn't open properly. A report helps get it fixed.";
+        Button {
+            text: "Report\u{2026}";
+            primary: true;
+            clicked => { Ctl.report-pick(Ctl.recent-problem-id); }
+        }
+
+        LinkText {
+            text: "Dismiss";
+            vertical-alignment: center;
+            clicked => { Ctl.dismissed-problem-id = Ctl.recent-problem-id; }
+        }
+    }
+
     if Ctl.update-available: Banner {
         text: "A new version of rM Drive is available.";
         Button {
@@ -607,6 +626,7 @@ component DocumentsPage inherits Page {
             subtitle: "Send a report, so it can be fixed.";
             Button {
                 text: "Report a problem…";
+                primary: true;
                 clicked => { Ctl.open-report(); }
             }
         }
@@ -780,15 +800,16 @@ component ReportPage inherits Page {
 
     // Pick a document
     if Ctl.report-step == 0: Card {
-        if Ctl.report-problems.length == 0: Row {
-            title: "No document failed to open lately";
-            subtitle: "Documents that rM Drive couldn't open or draw show up here.";
+        Row {
+            title: "Recently opened";
+            subtitle: Ctl.report-problems.length == 0 ? "Documents you open from the reMarkable folder show up here." : "Those marked \u{26A0} didn't open properly the last time.";
         }
-        for p[i] in Ctl.report-problems: VerticalLayout {
-            if i > 0: Divider { }
+
+        for p in Ctl.report-problems: VerticalLayout {
+            Divider { }
             Row {
-                title: p.name;
-                subtitle: p.error + " \u{00B7} " + p.when;
+                title: (p.error != "" ? "\u{26A0}  " : "") + p.name;
+                subtitle: p.error != "" ? p.error + " \u{00B7} " + p.when : "Opened " + p.when;
                 Button {
                     text: "Report…";
                     enabled: Ctl.running;
@@ -914,7 +935,7 @@ component ReportPage inherits Page {
 
         BigButton {
             text: "Done";
-            clicked => { Ctl.page = 1; }
+            clicked => { Ctl.page = 0; }
         }
     }
 }
@@ -924,8 +945,7 @@ component ReportPage inherits Page {
 component NavItem inherits Rectangle {
     in property <string> text;
     in property <int> index;
-    // The report page belongs to Documents
-    property <bool> selected: Ctl.page == index || (index == 1 && Ctl.page == 5);
+    property <bool> selected: Ctl.page == index;
     height: 36px;
     border-radius: 8px;
     background: selected ? Theme.soft : touch.has-hover ? Theme.soft.transparentize(0.5) : transparent;
@@ -933,7 +953,15 @@ component NavItem inherits Rectangle {
     accessible-label: text;
     accessible-item-selectable: true;
     accessible-item-selected: selected;
-    accessible-action-default => { Ctl.page = index; }
+    accessible-action-default => { root.go(); }
+    function go() {
+        // The report page loads its list when it opens
+        if (root.index == 5) {
+            Ctl.open-report();
+        } else {
+            Ctl.page = root.index;
+        }
+    }
     Text {
         x: 12px;
         text: root.text;
@@ -954,7 +982,7 @@ component NavItem inherits Rectangle {
 
     touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => { Ctl.page = root.index; }
+        clicked => { root.go(); }
     }
 }
 
@@ -1044,6 +1072,15 @@ component Sidebar inherits Rectangle {
 
         Rectangle {
             vertical-stretch: 1;
+        }
+
+        NavItem {
+            text: "\u{26A0}  Report a problem";
+            index: 5;
+        }
+
+        Rectangle {
+            height: 12px;
         }
 
         Text {
