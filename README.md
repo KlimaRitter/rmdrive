@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/rmdrive-wortmarke-dunkel.gif">
-    <img src="docs/brand/rmdrive-wortmarke-hell.gif" alt="rM Drive" width="440">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/rmdrive-wortmarke-quadrat-dunkel.gif">
+    <img src="docs/brand/rmdrive-wortmarke-quadrat-hell.gif" alt="rM Drive" width="260">
   </picture>
 </h1>
 
