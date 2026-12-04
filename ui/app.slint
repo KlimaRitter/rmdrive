@@ -540,7 +540,7 @@ component OverviewPage inherits Page {
     if Ctl.recent-problem-id != "" && Ctl.recent-problem-id != Ctl.dismissed-problem-id: Banner {
         text: "\u{201C}" + Ctl.recent-problem-name + "\u{201D} didn't open properly. A report helps get it fixed.";
         Button {
-            text: "Report\u{2026}";
+            text: "Report broken file\u{2026}";
             primary: true;
             clicked => { Ctl.report-pick(Ctl.recent-problem-id); }
         }
@@ -642,7 +642,7 @@ component DocumentsPage inherits Page {
             title: "A document doesn't open or looks wrong?";
             subtitle: "Send a report, so it can be fixed.";
             Button {
-                text: "Report a problem…";
+                text: "Report a broken file…";
                 primary: true;
                 clicked => { Ctl.open-report(); }
             }
@@ -797,7 +797,7 @@ component AccountPage inherits Page {
             }
 
             Button {
-                text: "Report a problem";
+                text: "Report a bug";
                 clicked => { Ctl.open-url("https://github.com/KlimaRitter/rmdrive/issues"); }
             }
         }
@@ -868,7 +868,7 @@ component RecentItem inherits Rectangle {
 }
 
 component ReportPage inherits Page {
-    title: Ctl.report-step == 0 ? "Report a problem with a document" : Ctl.report-step == 1 ? "Report \u{201C}" + Ctl.report-name + "\u{201D}" : "Finish in your browser";
+    title: Ctl.report-step == 0 ? "Report a broken file" : Ctl.report-step == 1 ? "Report \u{201C}" + Ctl.report-name + "\u{201D}" : "Finish in your browser";
     lede: Ctl.report-step == 0 ? "rM Drive looks at the document, tries to draw it again, and opens a GitHub issue with what it found. You see everything before it's sent." : Ctl.report-step == 1 ? "Nothing is sent until you create the issue on GitHub." : "GitHub opened with the report filled in. Check it, then press \u{201C}Create\u{201D}.";
 
     if !Ctl.running && Ctl.report-step < 2: Banner {
@@ -1017,7 +1017,7 @@ component ReportPage inherits Page {
     if Ctl.report-step == 2: HorizontalLayout {
         spacing: 12px;
         BigButton {
-            text: "Report another";
+            text: "Report another file";
             primary: false;
             clicked => { Ctl.open-report(); }
         }
@@ -1168,7 +1168,7 @@ component Sidebar inherits Rectangle {
         }
 
         NavItem {
-            text: "\u{26A0}  Report a problem";
+            text: "\u{26A0}  Report a broken file";
             index: 5;
         }
 

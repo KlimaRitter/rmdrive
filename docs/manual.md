@@ -307,8 +307,8 @@ Bug reports are very welcome; please open an
 [issue](https://github.com/KlimaRitter/rmdrive/issues/new/choose).
 
 **If a document doesn't open or looks wrong,** let rM Drive write the report:
-click *Report…* on the notification or the app's Overview banner that says it
-didn't open properly, choose *Report a problem…* in the tray menu or at the
+click *Report broken file…* on the notification or the app's Overview banner that says it
+didn't open properly, choose *Report a broken file…* in the tray menu or at the
 bottom of the app's sidebar, or run `rmdrive --report FILE` with a file from the
 rM Drive folder. The report page lists the documents you opened recently, with
 those that didn't open properly marked ⚠. rM Drive looks
@@ -385,7 +385,7 @@ include the report tests.
 | `src/desktop.rs` | tray icon (ksni), notifications and the file manager (zbus) |
 | `src/app_window.rs`, `ui/app.slint`, `src/app.rs` | the app window: setup, settings and status |
 | `src/ipc.rs` | the D-Bus interface between the app window and the running rM Drive (`io.github.KlimaRitter.rmdrive`) |
-| `src/report.rs`, `src/anonymize.rs` | *Report a problem* |
+| `src/report.rs`, `src/anonymize.rs` | *Report a broken file* |
 | `src/service.rs`, `src/updates.rs`, `src/migrate.rs` | autostart, the update check, taking over older installations |
 | `assets/` | fonts and icons built into the program |
 
