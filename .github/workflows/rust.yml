@@ -8,8 +8,9 @@ name: Build
 #
 # Tests and the release build run as separate jobs, in parallel, each with
 # its own cache: they compile every dependency with different settings, so
-# one cache can't serve both.  The release build always redoes the full LTO
-# step (about 3 minutes), cache or not.
+# one cache can't serve both.  On master, the release binaries are built
+# from scratch (about 9 minutes); elsewhere the release build reuses the
+# cache and only redoes the full LTO step (about 3 minutes).
 
 on:
   push:
@@ -72,6 +73,11 @@ jobs:
         with:
           workspaces: rust
           key: release-${{ matrix.arch }}
+      # Released binaries are always built from scratch.  The cache is still
+      # restored and saved here, so pull request builds can start from it.
+      - name: Start clean for a release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: cargo clean
       - run: cargo zigbuild --release --target ${{ matrix.arch }}-unknown-linux-gnu.2.28
       - name: Check that it runs and links only libc
         run: |
