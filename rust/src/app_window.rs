@@ -139,6 +139,7 @@ fn run_window(report: Option<String>) -> i32 {
         return 0;
     };
 
+    crate::decorations::select_backend();
     let ui = match AppWindow::new() {
         Ok(ui) => ui,
         Err(e) => {

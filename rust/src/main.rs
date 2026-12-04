@@ -11,6 +11,8 @@ mod app_window;
 mod backup;
 mod cloud;
 mod config;
+#[cfg(feature = "gui")]
+mod decorations;
 mod desktop;
 mod dialogs;
 mod fs;

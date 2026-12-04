@@ -4740,6 +4740,7 @@ dependencies = [
  "tokio",
  "ttf-parser",
  "uuid",
+ "wayland-client",
  "zbus 5.19.0",
  "zip",
 ]
@@ -5215,6 +5216,7 @@ dependencies = [
  "const-field-offset",
  "i-slint-backend-linuxkms",
  "i-slint-backend-selector",
+ "i-slint-backend-winit",
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",
