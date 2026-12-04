@@ -252,16 +252,17 @@ component Divider inherits Rectangle {
 }
 
 // A page's heading and a sentence under it.
-// The rM Drive logo animation (same as docs/brand/animation-quadrat.html):
+// The rM Drive logo animation (same as docs/brand/logo-animation.js):
 // the tablet drops in, its plug disappears behind the line, and the moment
 // it clicks in "Drive" slides out next to "rM".  Plays once, then shows
 // the finished logo.  Call play() to start it again.
 component LogoAnimation inherits Rectangle {
-    in property <length> size: 200px;
+    // Width; the logo is 11:4 (the name beside the tablet)
+    in property <length> size: 330px;
     // Start already finished, for places where it shouldn't move
     in property <bool> still: false;
     width: root.size;
-    height: root.size;
+    height: root.size * 120 / 330;
 
     property <bool> playing: false;
     property <duration> start-tick;
@@ -295,19 +296,19 @@ component LogoAnimation inherits Rectangle {
     property <float> underline: eo(c((root.t - 2.3) / 0.4));
     property <float> fade-in: c(root.t / root.t0);
 
-    // Drawn on a 200 × 200 grid; the logo's own 128 grid sits at
-    // (38.7, 22), scaled by 0.95.
-    property <length> u: root.size / 200;
-    property <length> lu: root.u * 0.95;
-    property <length> lx: 38.7 * root.u;
-    property <length> ly: 22 * root.u + (-15 + 17 * root.fall + root.settle) * root.lu;
+    // Drawn on a 330 × 120 grid; the logo's own 128 grid sits at
+    // (16, 10), scaled by 0.86.
+    property <length> u: root.size / 330;
+    property <length> lu: root.u * 0.86;
+    property <length> lx: 16 * root.u;
+    property <length> ly: 10 * root.u + (-15 + 17 * root.fall + root.settle) * root.lu;
 
     Rectangle {
         // Everything below the line is hidden: the plug goes "in"
         x: 0;
         y: 0;
         width: root.width;
-        height: 22 * root.u + 108 * root.lu;
+        height: 10 * root.u + 108 * root.lu;
         clip: true;
         opacity: root.fade-in;
         Image {
@@ -358,7 +359,7 @@ component LogoAnimation inherits Rectangle {
 
     Rectangle {
         x: root.lx + 10 * root.lu;
-        y: 22 * root.u + 108 * root.lu;
+        y: 10 * root.u + 108 * root.lu;
         width: 104 * root.lu;
         height: 1.6 * root.lu;
         border-radius: 0.8 * root.lu;
@@ -366,19 +367,18 @@ component LogoAnimation inherits Rectangle {
         opacity: root.fade-in;
     }
 
-    // "rM" alone in the middle; it makes room when "Drive" slides out
+    // "rM" beside the tablet; "Drive" slides out from behind it
     property <length> gap: 10 * root.u;
-    property <length> rm-start: (root.width - rm.preferred-width) / 2;
-    property <length> rm-end: (root.width - rm.preferred-width - root.gap - drive.preferred-width) / 2;
-    property <length> rm-x: root.rm-start + (root.rm-end - root.rm-start) * root.slide;
-    property <length> text-y: 140 * root.u;
+    property <length> rm-x: 122 * root.u;
+    property <length> rm-end: root.rm-x;
+    property <length> text-y: 37 * root.u;
     rm := Text {
         x: root.rm-x + root.jolt * 0.6 * root.u;
         y: root.text-y + root.jolt * root.u;
         text: "rM";
         font-family: "Source Serif 4";
         font-weight: 600;
-        font-size: 38 * root.u;
+        font-size: 44 * root.u;
         color: Theme.text;
         opacity: root.fade-in;
         accessible-role: none;
@@ -396,7 +396,7 @@ component LogoAnimation inherits Rectangle {
             text: "Drive";
             font-family: "Source Serif 4";
         font-weight: 600;
-            font-size: 38 * root.u;
+            font-size: 44 * root.u;
             color: Theme.text;
             opacity: root.slide;
             accessible-role: none;
@@ -1449,7 +1449,7 @@ component ConnectStep inherits VerticalLayout {
     if Ctl.logged-in: HorizontalLayout {
         alignment: center;
         LogoAnimation {
-            size: 220px;
+            size: 340px;
         }
     }
 
@@ -1553,7 +1553,7 @@ component SetupFlow inherits Rectangle {
                         HorizontalLayout {
                             alignment: center;
                             LogoAnimation {
-                                size: 220px;
+                                size: 340px;
                             }
                         }
 
