@@ -1,0 +1,47 @@
+<!doctype html><html><head><style>@font-face{font-family:S;src:url(../fonts/source-serif-4-latin-600-normal.woff2)}body{margin:0;background:var(--bg)}text{font-family:S;font-weight:600;fill:var(--fg)}</style></head><body>
+<svg xmlns="http://www.w3.org/2000/svg" width="990" height="360" viewBox="0 0 330 120">
+<defs><linearGradient id="m" x1="0" x2="1"><stop offset="0" stop-color="#9a9996"/><stop offset=".35" stop-color="#f6f5f4"/><stop offset=".7" stop-color="#deddda"/><stop offset="1" stop-color="#9a9996"/></linearGradient>
+<clipPath id="cl"><rect id="clr" x="-20" y="-60" width="170" height="300"/></clipPath>
+<clipPath id="wipe"><rect id="wr" x="0" y="0" width="0" height="120"/></clipPath></defs>
+<g transform="translate(16,10) scale(.86)">
+<g clip-path="url(#cl)"><g id="logo">
+<rect x="42" y="100" width="28" height="16" rx="2" fill="url(#m)"/><rect x="47" y="107" width="6" height="4.5" rx=".8" fill="#3d3846"/><rect x="59" y="107" width="6" height="4.5" rx=".8" fill="#3d3846"/>
+<rect x="20" y="10" width="72" height="96" rx="9" fill="#9a9996"/><rect x="20" y="10" width="72" height="94" rx="9" fill="#deddda"/><rect x="26" y="16" width="60" height="76" rx="3" fill="#fbfaf9"/>
+<g transform="translate(56,46) scale(.72) translate(-57,-58)"><path id="hw" d="M35 57c5-10 9-12 11-6s-3 14 2 14 7-16 13-16-1 16 5 16 6-10 9-12" fill="none" stroke="#241f31" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<path id="ul" d="M40 72h32" stroke="#3584e4" stroke-width="4.5" stroke-linecap="round"/>
+<rect x="99" y="20" width="10" height="78" rx="5" fill="#77767b"/><rect x="99" y="20" width="10" height="74" rx="5" fill="#deddda"/><rect x="99" y="20" width="10" height="16" rx="5" fill="#9a9996"/>
+</g></g>
+<g id="surf" opacity="0"><rect x="10" y="108" width="104" height="1.6" rx=".8" fill="var(--line)"/></g>
+</g>
+<text id="rm" x="122" y="74" font-size="44">rM</text>
+<g clip-path="url(#wipe)"><text id="drive" x="186" y="74" font-size="44"><tspan id="d0">D</tspan><tspan id="d1">r</tspan><tspan id="d2">i</tspan><tspan id="d3">v</tspan><tspan id="d4">e</tspan></text></g>
+</svg>
+<script>
+const $=id=>document.getElementById(id);
+const hw=$('hw'),L=hw.getTotalLength();hw.style.strokeDasharray=L;$('ul').style.strokeDasharray=32;
+const c=x=>Math.max(0,Math.min(1,x)),io=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2,eo=x=>1-Math.pow(1-x,3);
+window.setup=v=>{window.V=v;const rb=$('rm').getBBox();$('drive').setAttribute('x',rb.x+rb.width+10);
+  if(v==='b'){$('surf').setAttribute('opacity',1);$('clr').setAttribute('height',168);}};
+const T0=.3,T1=1.1; // T1 = moment of plug-in
+const ein=x=>x*x*x;
+window.frame=t=>{
+  const k=ein(c((t-T0)/(T1-T0)));
+  // settle: tiny overshoot down then back after impact
+  let s=0; if(t>T1&&t<T1+.22){const q=(t-T1)/.22; s=1.2*Math.sin(q*Math.PI)*(1-q);}
+  const y = V==='a' ? -3-12*(1-k)+s : -15+17*k+s;
+  $('logo').setAttribute('transform',`translate(0,${y})`);
+  // impact jolt on "rM"
+  let j=0; if(t>T1&&t<T1+.18){const q=(t-T1)/.18; j=1.5*Math.sin(q*Math.PI);}
+  $('rm').setAttribute('transform',`translate(${j*.6},${j})`);
+  // Drive slides out from behind rM, triggered at T1, letters staggered
+  const rb=$('rm').getBBox(); $('wr').setAttribute('x',rb.x+rb.width+2); $('wr').setAttribute('width',200);
+  for(let i=0;i<5;i++){const q=eo(c((t-T1-i*.035)/.38)); const el=$('d'+i);
+    el.setAttribute('dx',0); el.style.transform=''; 
+    el.setAttribute('opacity',q); el.setAttribute('dy',0);}
+  const q0=eo(c((t-T1)/.45)); $('drive').setAttribute('transform',`translate(${-30*(1-q0)},0)`);
+  hw.style.strokeDashoffset=L*(1-eo(c((t-T1-0.15)/1.0)));
+  $('ul').style.strokeDashoffset=32*(1-eo(c((t-2.3)/0.4)));
+  let op=1; if(t>4.0) op=1-io(c((t-4.0)/0.5)); else if(t<T0) op=io(c(t/T0));
+  document.querySelector('svg').style.opacity=op;
+};
+</script></body></html>
