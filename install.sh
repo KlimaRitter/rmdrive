@@ -20,8 +20,9 @@
 #   RMDRIVE_DIR     where to keep the program
 #   RMDRIVE_BIN     where to put the `rmdrive` command
 #
-# Run with --uninstall to remove what this script installed (your login
-# tokens in ~/.config/rmdrive are kept).
+# Run with --uninstall to remove rM Drive: the program, the command, the app
+# menu entry, start at login and the cache.  Your login and settings in
+# ~/.config/rmdrive and your backups are kept.
 #
 # Run with --pr N to install the test build of pull request N instead (CI
 # publishes one for every pull request; it's gone once the pull request is
@@ -86,6 +87,10 @@ download() {  # url file
 
 if [ "$UNINSTALL" = 1 ]; then
     step "Removing rM Drive"
+    # Stop the service, so the folder is unmounted
+    for unit in rmdrive rmfuse; do
+        systemctl --user stop "$unit" >/dev/null 2>&1 || true
+    done
     for m in "$HOME/reMarkable" "$HOME/remarkable"; do
         if mountpoint -q "$m" 2>/dev/null; then
             fail "$m is still mounted; quit rM Drive from its menu, or run: fusermount3 -u $m"
@@ -96,13 +101,23 @@ if [ "$UNINSTALL" = 1 ]; then
         "$BIN/rmdrive" --menu-entry off >/dev/null 2>&1 || true
     fi
     data="${XDG_DATA_HOME:-$HOME/.local/share}"
+    config="${XDG_CONFIG_HOME:-$HOME/.config}"
+    cache="${XDG_CACHE_HOME:-$HOME/.cache}"
     for name in rmdrive rmfuse; do
+        systemctl --user disable "$name" >/dev/null 2>&1 || true
+        rm -f "$config/systemd/user/$name.service"
         rm -f "$data/applications/$name.desktop" "$data/icons/hicolor/scalable/apps/$name.svg"
         rm -f "$BIN/$name"
+        rm -rf "$cache/$name"
     done
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
     rm -rf "$DIR" "$OLD_DIR"
-    echo "Removed $DIR, $BIN/rmdrive and the app menu entry."
-    echo "Your login tokens are still in ~/.config/rmdrive; delete that folder to remove them."
+    # The empty mount folders
+    rmdir "$HOME/reMarkable" "$HOME/remarkable" 2>/dev/null || true
+    printf '\n%srM Drive is removed.%s\n' "$green" "$reset"
+    echo "Kept: your login and settings in $config/rmdrive, and your backups"
+    echo "(~/reMarkable-backup, unless you chose another folder)."
+    echo "To remove the login and settings too:  rm -rf $config/rmdrive"
     exit 0
 fi
 
