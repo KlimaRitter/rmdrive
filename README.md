@@ -110,7 +110,7 @@ backups, settings, known limitations and troubleshooting.
 
 Please open an [issue](https://github.com/KlimaRitter/rmdrive/issues/new/choose).
 For a document that doesn't open or looks wrong, the app can write the report
-for you (*Report a problem…* in the tray menu or the app's sidebar);
+for you (*Report a broken file…* in the tray menu or the app's sidebar);
 see the [manual](docs/manual.md#reporting-problems). If a document looks different from the tablet, the
 [manual](docs/manual.md#reporting-problems) explains which three files to
 attach so the difference can be measured exactly.
