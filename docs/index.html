@@ -117,13 +117,13 @@ kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radi
   .hero { order: -1; } .hero-logo { width: 150px; margin-top: -8px; } .hero .shot { display: none; }
   .shot img { max-height: 40vh; }
 }
-/* Phones: still a tablet, just a slimmer bezel and the page list across the top */
+/* Phones: no tablet frame, the page fills the screen, with the page list across the top */
 @media (max-width: 760px) {
-  body { padding: 6px; }
+  body { padding: 0; }
   .tablet { padding: 0; width: 100%; height: 100%; }
   .stylus { display: none; }
   .card { grid-template-columns: 1fr; grid-template-rows: auto 1fr; width: 100%; height: 100%;
-          border-width: 9px; border-top-width: 18px; border-radius: 20px; }
+          border: none; border-radius: 0; box-shadow: none; }
   aside { border-right: none; border-bottom: 2px solid var(--text); padding: 12px 14px; }
   aside .grow, aside footer, .progress .t, .nav .grow { display: none; }
   .brand { font-size: 19px; } .brand img { width: 26px; height: 26px; }
