@@ -29,6 +29,9 @@ pub fn data_home() -> PathBuf {
 }
 
 /// `~/...` to an absolute path.
+/// The rM Drive folder, unless the settings name another
+pub const DEFAULT_MOUNTPOINT: &str = "~/reMarkable";
+
 pub fn expand_user(path: &str) -> PathBuf {
     if path == "~" {
         return home();
@@ -50,10 +53,6 @@ pub fn auth_file() -> PathBuf {
     }
 }
 
-/// Where rmcl, which the original RMfuse used, kept its tokens
-pub fn legacy_auth_file() -> PathBuf {
-    config_home().join("rmcl").join("config.json")
-}
 
 pub fn blob_cache_file() -> PathBuf {
     match std::env::var_os("RMDRIVE_CACHE_FILE") {

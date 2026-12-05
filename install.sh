@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install (or update) rM Drive, formerly RMfuse.
+# Install (or update) rM Drive.
 #
 #   curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.sh | bash
 #
@@ -11,10 +11,7 @@
 #   3. links the `rmdrive` command into ~/.local/bin and adds rM Drive to the
 #      app menu
 #
-# An existing installation, including the older Python version of rM Drive
-# and RMfuse, is replaced, keeping its login and settings.
-#
-# Settings, through environment variables (the old RMFUSE_ names work too):
+# Settings, through environment variables:
 #   RMDRIVE_REPO    GitHub repository to install from
 #   RMDRIVE_BRANCH  branch whose builds to follow for updates
 #   RMDRIVE_DIR     where to keep the program
@@ -36,12 +33,10 @@
 
 set -euo pipefail
 
-REPO="${RMDRIVE_REPO:-${RMFUSE_REPO:-https://github.com/KlimaRitter/rmdrive.git}}"
-BRANCH="${RMDRIVE_BRANCH:-${RMFUSE_BRANCH:-master}}"
-DIR="${RMDRIVE_DIR:-${RMFUSE_DIR:-$HOME/.local/share/rmdrive}}"
-BIN="${RMDRIVE_BIN:-${RMFUSE_BIN:-$HOME/.local/bin}}"
-# Where RMfuse, rM Drive's former name, was installed
-OLD_DIR="$HOME/.local/share/rmfuse"
+REPO="${RMDRIVE_REPO:-https://github.com/KlimaRitter/rmdrive.git}"
+BRANCH="${RMDRIVE_BRANCH:-master}"
+DIR="${RMDRIVE_DIR:-$HOME/.local/share/rmdrive}"
+BIN="${RMDRIVE_BIN:-$HOME/.local/bin}"
 
 bold=$'\e[1m'; red=$'\e[31m'; green=$'\e[32m'; reset=$'\e[0m'
 [ -t 1 ] || { bold=; red=; green=; reset=; }
@@ -88,9 +83,7 @@ download() {  # url file
 if [ "$UNINSTALL" = 1 ]; then
     step "Removing rM Drive"
     # Stop the service, so the folder is unmounted
-    for unit in rmdrive rmfuse; do
-        systemctl --user stop "$unit" >/dev/null 2>&1 || true
-    done
+    systemctl --user stop rmdrive >/dev/null 2>&1 || true
     for m in "$HOME/reMarkable" "$HOME/remarkable"; do
         if mountpoint -q "$m" 2>/dev/null; then
             fail "$m is still mounted; quit rM Drive from its menu, or run: fusermount3 -u $m"
@@ -103,15 +96,13 @@ if [ "$UNINSTALL" = 1 ]; then
     data="${XDG_DATA_HOME:-$HOME/.local/share}"
     config="${XDG_CONFIG_HOME:-$HOME/.config}"
     cache="${XDG_CACHE_HOME:-$HOME/.cache}"
-    for name in rmdrive rmfuse; do
-        systemctl --user disable "$name" >/dev/null 2>&1 || true
-        rm -f "$config/systemd/user/$name.service"
-        rm -f "$data/applications/$name.desktop" "$data/icons/hicolor/scalable/apps/$name.svg"
-        rm -f "$BIN/$name"
-        rm -rf "$cache/$name"
-    done
+    systemctl --user disable rmdrive >/dev/null 2>&1 || true
+    rm -f "$config/systemd/user/rmdrive.service"
+    rm -f "$data/applications/rmdrive.desktop" "$data/icons/hicolor/scalable/apps/rmdrive.svg"
+    rm -f "$BIN/rmdrive"
+    rm -rf "$cache/rmdrive"
     systemctl --user daemon-reload >/dev/null 2>&1 || true
-    rm -rf "$DIR" "$OLD_DIR"
+    rm -rf "$DIR"
     # The empty mount folders
     rmdir "$HOME/reMarkable" "$HOME/remarkable" 2>/dev/null || true
     printf '\n%srM Drive is removed.%s\n' "$green" "$reset"
@@ -179,26 +170,8 @@ printf '{"repo": "%s", "branch": "%s", "commit": "%s", "dir": "%s"}\n' \
     "$REPO" "$BRANCH" "$commit" "$DIR" > "$DIR/rmdrive-install.json"
 
 # 3. Command -------------------------------------------------------------------
-# Replace RMfuse, rM Drive's former name: stop it and remove its copy.  rM
-# Drive takes over its login, settings, start at login and app menu entry
-# when it first runs.
-was_running=0
-if [ -d "$OLD_DIR" ] && [ "$OLD_DIR" != "$DIR" ]; then
-    step "Replacing RMfuse with rM Drive (your login and settings are kept)"
-    if systemctl --user is-active --quiet rmfuse 2>/dev/null; then
-        was_running=1
-        systemctl --user stop rmfuse || true
-    fi
-    rm -rf "$OLD_DIR"
-fi
 mkdir -p "$BIN"
 ln -sf "$DIR/bin/rmdrive" "$BIN/rmdrive"
-ln -sf "$DIR/bin/rmdrive" "$BIN/rmfuse"   # The old name keeps working
-# The Python version of rM Drive kept its code and environment here
-if [ -d "$DIR/venv" ] || [ -d "$DIR/src" ]; then
-    step "Removing the old Python version (your login and settings are kept)"
-    rm -rf "$DIR/venv" "$DIR/src" "$DIR/uv-env"
-fi
 "$BIN/rmdrive" --menu-entry on >/dev/null 2>&1 || echo "Note: could not add rM Drive to the app menu."
 if systemctl --user is-enabled --quiet rmdrive 2>/dev/null; then
     # Point start at login at the new program
@@ -207,11 +180,9 @@ fi
 
 if [ -n "$PR" ]; then
     # Restart a running rM Drive, so the test build is what runs
-    for unit in rmdrive rmfuse; do
-        if systemctl --user is-active --quiet "$unit" 2>/dev/null; then
-            systemctl --user restart "$unit"
-        fi
-    done
+    if systemctl --user is-active --quiet rmdrive 2>/dev/null; then
+        systemctl --user restart rmdrive
+    fi
     printf '\n%s%s (test build of pull request #%s) is installed.%s\n' "$green" "$version" "$PR" "$reset"
     echo "If rM Drive was running outside its service, quit it from its menu and start it again."
     echo "To go back to the regular version, run this installer again without --pr,"
@@ -222,19 +193,13 @@ fi
 if [ "$UPDATE" = 1 ]; then
     echo "rM Drive is updated to ${commit:0:7}."
     if [ "$RESTART" = 1 ]; then
-        # Right after the rename, the running copy may still be the old service
-        for unit in rmdrive rmfuse; do
-            if systemctl --user is-active --quiet "$unit" 2>/dev/null; then
-                systemctl --user restart "$unit"
-            fi
-        done
+        if systemctl --user is-active --quiet rmdrive 2>/dev/null; then
+            systemctl --user restart rmdrive
+        fi
     fi
     exit 0
 fi
 
-if [ "$was_running" = 1 ] && systemctl --user is-enabled --quiet rmdrive 2>/dev/null; then
-    systemctl --user start rmdrive || true
-fi
 printf '\n%s%s is installed.%s\n' "$green" "$version" "$reset"
 echo "You'll find it as \"rM Drive\" in your app menu."
 case ":$PATH:" in
