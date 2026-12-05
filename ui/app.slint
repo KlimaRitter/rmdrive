@@ -1113,10 +1113,34 @@ component ReportPage inherits Page {
         Divider { }
         Row {
             title: "Also attach the document's files";
-            subtitle: "Puts the reMarkable .zip and rM Drive's PDF in a folder for you to drag into the issue. The name, folder, dates, tags and page thumbnails are always removed, but your handwriting, typed text and PDF stay, and GitHub issues are public.";
+            subtitle: "Puts the reMarkable .zip and rM Drive's PDF in a folder for you to drag into the issue. With them, the problem can be found instead of guessed.";
             Toggle {
                 accessible-name: "Also attach the document's files";
                 checked <=> Ctl.report-include-files;
+            }
+        }
+
+        if Ctl.report-include-files: VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 14px;
+            spacing: 10px;
+            Banner {
+                text: "The files will be public: anyone on the internet can see and download them. Only attach them if nothing personal is on the pages. Otherwise, make a test page that shows the same problem and report that one.";
+            }
+
+            Text {
+                text: "Removed automatically: the name, folder, tags and dates · page thumbnails and handwriting recognition · the title, author, program and file name hidden inside PDFs and EPUBs, their attachments and earlier versions · your tablet's ids · in the text, the names of your other documents, your user name, computer name and home folder.";
+                font-size: 13px;
+                color: Theme.dim;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: "Not removed, because it is what gets drawn: your handwriting, typed text and everything on the pages.";
+                font-size: 13px;
+                color: Theme.text;
+                wrap: word-wrap;
             }
         }
     }
@@ -1160,7 +1184,7 @@ component ReportPage inherits Page {
     // Done here
     if Ctl.report-step == 2 && Ctl.report-include-files: Card {
         Row {
-            title: Ctl.report-files-ready ? "Drag the files into the issue" : "Getting the files\u{2026}";
+            title: Ctl.report-files-ready ? "Drag the files into the issue, if nothing personal is on the pages" : "Getting the files\u{2026}";
             subtitle: Ctl.report-files-text;
             Button {
                 text: "Show files";

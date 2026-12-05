@@ -142,7 +142,7 @@ pub const DEFAULTS: &[(&str, &[(&str, &str)])] = &[
     ("mount", &[("mountpoint", ""), ("mode", "annot"), ("refresh_seconds", "60")]),
     ("render", &[("template_alpha", "0.3")]),
     ("cache", &[("documents_mb", "1024")]),
-    ("backup", &[("folder", "~/reMarkable-backup"), ("auto", "True")]),
+    ("backup", &[("folder", "~/reMarkable-backup"), ("auto", "False")]),
     ("welcome", &[("shown", "False")]),
     ("updates", &[("check", "True")]),
     ("tray", &[("show", "True")]),

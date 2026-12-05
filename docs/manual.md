@@ -208,16 +208,19 @@ accounts.
 
 ## Backups
 
-While rM Drive runs, it keeps a backup of every document in
-`~/reMarkable-backup`: whenever its regular check of the cloud (every minute)
-finds changes, the changed documents are saved. It only tells you if
+Automatic backups are off until you switch them on, during setup or on the
+app's Backups page. Then, while rM Drive runs, it keeps a backup of every
+document in `~/reMarkable-backup`: whenever its regular check of the cloud
+(every minute) finds changes, the changed documents are saved. It only tells you if
 something goes wrong. The **Backups** submenu in the tray shows when the
 last backup was made, turns automatic backups on or off, opens the backup
 folder, and lets you choose another folder.
 
 Each document is a `.zip` with all its pages and handwriting, in the same
 folders as on the tablet. Documents you delete on the tablet stay in the
-backup.
+backup. The backup is a plain copy of your documents, not encrypted: keep it
+somewhere only you can read, and delete it yourself when you no longer need it
+(logging out keeps it).
 
 To back up once without mounting, for example to a USB stick, run
 
@@ -256,7 +259,7 @@ create it with the defaults. Among them:
 | `render` | `template_alpha` | `0.3` | How strongly page templates show (0 hides them) |
 | `cache` | `documents_mb` | `1024` | Space for prepared documents on disk (0 turns it off) |
 | `backup` | `folder` | `~/reMarkable-backup` | Where backups are saved |
-| `backup` | `auto` | `true` | Back up on its own when documents change |
+| `backup` | `auto` | `false` | Back up on its own when documents change |
 | `updates` | `check` | `true` | Look for new versions once a day |
 
 ## Known limitations
@@ -316,16 +319,22 @@ at the document, draws it again, and opens a GitHub issue in your browser with
 what it found: its version, your system, the document's type, page count,
 templates, the format of each page file, and its log lines about that
 document. It doesn't include what's in the document, and leaves out its name
-unless you switch that on. You see all of it before anything is sent, and
+unless you switch that on. The names of your other documents and folders, your
+home folder, user name and computer name are replaced too. You see all of it before anything is sent, and
 nothing is sent until you create the issue on GitHub.
 
 Unless you switch it off, it also prepares the document's files for you to drag into the
 issue: the reMarkable `.zip` and rM Drive's PDF of it, in a folder called
-*rM Drive report* in your home folder. Their name, folder, dates, tags, book
-title and author, page thumbnails and handwriting recognition are removed. Your
-handwriting, typed text and the PDF itself stay, as they are what gets drawn;
-GitHub issues are public, so for anything private, please
-make a small test page that shows the same problem instead.
+*rM Drive report* in your home folder. Their name, folder, dates, tags, page
+thumbnails and handwriting recognition are removed, and so are the details
+hidden inside PDFs and EPUBs (title, author, the program and file they were
+made from, XMP metadata, attached files and earlier versions) and the ids of
+the tablets that wrote the handwriting. Your
+handwriting, typed text and the PDF itself stay, as they are what gets drawn.
+**GitHub issues and their attachments are public**: anyone can see and
+download them. Only attach the files if nothing personal is on the pages; for
+anything private, please make a small test page that shows the same problem
+and report that one instead.
 
 **If a document looks different from the tablet** (handwriting in the wrong
 place, missing strokes, wrong colours, fonts or line widths), please attach the

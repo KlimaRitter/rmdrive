@@ -14,12 +14,14 @@ RMfuse for today's reMarkable Cloud.
   (`.mode`). Copy PDFs and EPUBs in to upload them; rename, move and delete
   with any file manager.
 - **Backups** of every document, with its handwriting, kept up to date in a
-  local folder.
+  local folder (off until you switch them on).
 - **One app window** for setup, settings, backups and status, plus a tray
   icon (which can be hidden) and notifications. Uses the desktop's own title
   bar on GNOME.
 - **Report a problem**: writes a GitHub issue for a document that doesn't
-  open or looks wrong, with anonymised files to attach.
+  open or looks wrong, with anonymised files to attach: hidden
+  PDF and EPUB details, tablet ids, other document names, your user name and
+  home folder are removed.
 - **Installer and updates**: one command installs a single ready-made program
   for x86_64 and ARM64 (glibc 2.28 or newer); updates are offered in the app,
   `--uninstall` removes it, and every pull request gets a test build
