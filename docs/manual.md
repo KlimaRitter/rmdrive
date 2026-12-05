@@ -330,9 +330,11 @@ thumbnails and handwriting recognition are removed, and so are the details
 hidden inside PDFs and EPUBs (title, author, the program and file they were
 made from, XMP metadata, attached files and earlier versions) and the ids of
 the tablets that wrote the handwriting. Your
-handwriting, typed text and the PDF itself stay, as they are what gets drawn;
-GitHub issues are public, so for anything private, please
-make a small test page that shows the same problem instead.
+handwriting, typed text and the PDF itself stay, as they are what gets drawn.
+**GitHub issues and their attachments are public**: anyone can see and
+download them. Only attach the files if nothing personal is on the pages; for
+anything private, please make a small test page that shows the same problem
+and report that one instead.
 
 **If a document looks different from the tablet** (handwriting in the wrong
 place, missing strokes, wrong colours, fonts or line widths), please attach the
