@@ -18,7 +18,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 use crate::app::{self, MODES, REFRESH_CHOICES};
 use crate::ipc::{self, SettingsProxy, WindowRemoteProxy};
 use crate::report::Report;
-use crate::{config, dialogs, migrate, paths, service};
+use crate::{config, dialogs, paths, service};
 
 slint::include_modules!();
 
@@ -159,7 +159,7 @@ fn run_window(report: Option<String>) -> i32 {
     }
     let settings = config::load();
     let mountpoint = paths::expand_user(if settings.mountpoint.is_empty() {
-        migrate::NEW_MOUNTPOINT
+        paths::DEFAULT_MOUNTPOINT
     } else {
         &settings.mountpoint
     });

@@ -16,15 +16,13 @@ pub const CHECK_EVERY_SECONDS: u64 = 24 * 60 * 60;
 pub const FIRST_CHECK_SECONDS: u64 = 5;
 
 /// Where the installer writes its record: next to the program, or one folder
-/// up (bin/../rmdrive-install.json, like a Python environment).
+/// up (bin/../rmdrive-install.json).
 fn candidates() -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         let exe = std::fs::canonicalize(&exe).unwrap_or(exe);
         for dir in exe.ancestors().skip(1).take(2) {
-            for name in ["rmdrive-install.json", "rmfuse-install.json"] {
-                out.push(dir.join(name));
-            }
+            out.push(dir.join("rmdrive-install.json"));
         }
     }
     out

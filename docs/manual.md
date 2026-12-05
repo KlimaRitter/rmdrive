@@ -26,9 +26,7 @@ You are welcome to [read the script](../install.sh) first. It:
 
 The program needs nothing beyond the C library every desktop distribution
 has (glibc 2.28 or newer: from Debian 10, Ubuntu 18.10, Fedora 29 and RHEL 8
-on), so it runs on any current Linux distribution. An earlier installation of
-rM Drive's older Python version, or of RMfuse, is replaced, keeping your login
-and settings.
+on), so it runs on any current Linux distribution.
 
 Updates are offered in rM Drive's menu; running the installer again updates
 too. To remove rM Drive, see [Uninstalling](#uninstalling).
@@ -386,7 +384,7 @@ include the report tests.
 | `src/app_window.rs`, `ui/app.slint`, `src/app.rs` | the app window: setup, settings and status |
 | `src/ipc.rs` | the D-Bus interface between the app window and the running rM Drive (`io.github.KlimaRitter.rmdrive`) |
 | `src/report.rs`, `src/anonymize.rs` | *Report a broken file* |
-| `src/service.rs`, `src/updates.rs`, `src/migrate.rs` | autostart, the update check, taking over older installations |
+| `src/service.rs`, `src/updates.rs` | autostart, the app menu entry, the update check |
 | `assets/` | fonts and icons built into the program |
 
 The app window is drawn with [Slint](https://slint.dev), used under its
@@ -394,10 +392,9 @@ royalty-free license (the Account page credits it with "Made with Slint").
 Slint loads X11 or Wayland, fontconfig and OpenGL only when the window opens,
 so rM Drive still runs where they are missing.
 
-rM Drive keeps its files where the Python version and RMfuse did, so it takes
-over from them without losing anything:
+rM Drive keeps its files here:
 
-- `~/.config/rmdrive/auth.json`: the login (the old `~/.config/rmcl` login is read too)
+- `~/.config/rmdrive/auth.json`: the login
 - `~/.config/rmdrive/config.ini`: settings
 - `~/.cache/rmdrive/cache.db` and `~/.cache/rmdrive/rendered`: the file list and rendered PDFs
 - backups with `.rmdrive-backup.json`, the systemd unit `rmdrive.service`, the app menu entry

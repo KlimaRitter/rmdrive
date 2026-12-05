@@ -18,7 +18,6 @@ use crate::cloud::tree::{Item, Kind, Tree, ROOT_ID};
 use crate::{config, paths};
 
 pub const MANIFEST: &str = ".rmdrive-backup.json";
-const OLD_MANIFEST: &str = ".rmfuse-backup.json";
 const DOWNLOADS_AT_ONCE: usize = 4;
 
 pub fn default_folder() -> PathBuf {
@@ -29,10 +28,8 @@ pub fn default_folder() -> PathBuf {
 /// Time of the last backup to `dest`, as a Unix timestamp.
 pub fn last_backup(dest: Option<&Path>) -> Option<f64> {
     let dest = dest.map(Path::to_path_buf).unwrap_or_else(default_folder);
-    [MANIFEST, OLD_MANIFEST].iter().find_map(|n| {
-        let m = std::fs::metadata(dest.join(n)).ok()?.modified().ok()?;
-        Some(m.duration_since(UNIX_EPOCH).ok()?.as_secs_f64())
-    })
+    let m = std::fs::metadata(dest.join(MANIFEST)).ok()?.modified().ok()?;
+    Some(m.duration_since(UNIX_EPOCH).ok()?.as_secs_f64())
 }
 
 pub fn safe_name(name: &str) -> String {
@@ -84,10 +81,6 @@ fn python_lower(s: &str) -> String {
 }
 
 fn read_manifest(dest: &Path) -> Map<String, Value> {
-    let old = dest.join(OLD_MANIFEST);
-    if old.exists() && !dest.join(MANIFEST).exists() {
-        let _ = std::fs::rename(&old, dest.join(MANIFEST));
-    }
     std::fs::read(dest.join(MANIFEST))
         .ok()
         .and_then(|d| serde_json::from_slice::<Value>(&d).ok())
