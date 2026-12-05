@@ -1113,10 +1113,27 @@ component ReportPage inherits Page {
         Divider { }
         Row {
             title: "Also attach the document's files";
-            subtitle: "Puts the reMarkable .zip and rM Drive's PDF in a folder for you to drag into the issue. The name, folder, dates, tags and page thumbnails are always removed, but your handwriting, typed text and PDF stay, and GitHub issues are public.";
+            subtitle: "A .zip and PDF to drag into the issue, so the problem can be found, not guessed.";
             Toggle {
                 accessible-name: "Also attach the document's files";
                 checked <=> Ctl.report-include-files;
+            }
+        }
+
+        if Ctl.report-include-files: VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 14px;
+            spacing: 10px;
+            Banner {
+                text: "Personal details are removed, but the pages are public: anyone can see your handwriting, text and PDF. Only attach if nothing private is on them.";
+            }
+
+            Text {
+                text: "Removed: name, folder, tags, dates, thumbnails, hidden PDF and EPUB details, tablet ids, and your user, computer and other document names.";
+                font-size: 13px;
+                color: Theme.dim;
+                wrap: word-wrap;
             }
         }
     }
@@ -1160,7 +1177,7 @@ component ReportPage inherits Page {
     // Done here
     if Ctl.report-step == 2 && Ctl.report-include-files: Card {
         Row {
-            title: Ctl.report-files-ready ? "Drag the files into the issue" : "Getting the files\u{2026}";
+            title: Ctl.report-files-ready ? "Drag the files into the issue, if nothing personal is on the pages" : "Getting the files\u{2026}";
             subtitle: Ctl.report-files-text;
             Button {
                 text: "Show files";
