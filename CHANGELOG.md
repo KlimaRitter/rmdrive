@@ -35,6 +35,9 @@ RMfuse for today's reMarkable Cloud.
 
 - The Python version (`rmdrive/`, its tests and `pyproject.toml`). It is in the
   git history up to commit f19dbd7.
-- The installer no longer looks for the old Python version or RMfuse to
-  replace them, and no longer adds the `rmfuse` command or reads the
-  `RMFUSE_*` settings.
+- Taking over installations from before the Rust version. The installer no
+  longer replaces the old Python version or RMfuse, adds the `rmfuse` command
+  or reads `RMFUSE_*` settings. The app no longer moves settings, start at
+  login, the app menu entry or the folder over from RMfuse, reads the old
+  rmcl login, renames `.rmfuse-backup.json`, or looks for templates in the
+  `rmfuse` and `rmrl` folders.

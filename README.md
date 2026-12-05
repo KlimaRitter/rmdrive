@@ -154,8 +154,7 @@ integration described above. The original design, the filesystem layer and
 the ideas behind it are Robert Schroll's work.
 
 The fork was renamed **rM Drive** to tell it apart from the original, whose
-packages on PyPI and in the AUR no longer work. The `rmfuse` command still
-works as another name for `rmdrive`.
+packages on PyPI and in the AUR no longer work.
 
 ## Credits
 

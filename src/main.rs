@@ -17,7 +17,6 @@ mod desktop;
 mod dialogs;
 mod fs;
 mod ipc;
-mod migrate;
 mod paths;
 mod render;
 mod rendercache;
@@ -117,7 +116,6 @@ fn real_main() -> i32 {
     if let Some(args) = &options.render_zip {
         return render_zip(&args[0], &args[1]);
     }
-    migrate::migrate(); // From RMfuse, the former name; only acts once
     if let Some(file) = &options.report {
         #[cfg(feature = "gui")]
         {
@@ -157,7 +155,7 @@ fn real_main() -> i32 {
     }
     let settings = config::load();
     let mountpoint = options.mountpoint.take().unwrap_or_else(|| {
-        if settings.mountpoint.is_empty() { migrate::NEW_MOUNTPOINT.into() } else { settings.mountpoint.clone() }
+        if settings.mountpoint.is_empty() { paths::DEFAULT_MOUNTPOINT.into() } else { settings.mountpoint.clone() }
     });
     let mountpoint = paths::expand_user(&mountpoint);
     let mode = options.mode.as_deref().and_then(Mode::parse).unwrap_or(settings.mode);

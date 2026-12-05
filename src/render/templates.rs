@@ -89,7 +89,7 @@ fn builtin(name: &str) -> Option<Vec<Layer>> {
 
 pub fn template_dirs() -> Vec<PathBuf> {
     let data = crate::paths::data_home();
-    vec![data.join("rmdrive/templates"), data.join("rmfuse/templates"), data.join("rmrl/templates")]
+    vec![data.join("rmdrive/templates")]
 }
 
 /// {page id: template name} for a document's pages.
