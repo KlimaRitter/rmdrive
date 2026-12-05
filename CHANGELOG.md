@@ -23,8 +23,7 @@ RMfuse for today's reMarkable Cloud.
 - **Installer and updates**: one command installs a single ready-made program
   for x86_64 and ARM64 (glibc 2.28 or newer); updates are offered in the app,
   `--uninstall` removes it, and every pull request gets a test build
-  (`--pr N`). Older Python installations and RMfuse are taken over with
-  their login and settings.
+  (`--pr N`).
 - **Rewritten in Rust**: about a third of the memory, mounts in milliseconds,
   draws handwriting about four times faster, and needs no Python or libfuse.
 - Thumbnail makers and file indexers no longer make it download and draw
@@ -36,3 +35,6 @@ RMfuse for today's reMarkable Cloud.
 
 - The Python version (`rmdrive/`, its tests and `pyproject.toml`). It is in the
   git history up to commit f19dbd7.
+- The installer no longer looks for the old Python version or RMfuse to
+  replace them, and no longer adds the `rmfuse` command or reads the
+  `RMFUSE_*` settings.

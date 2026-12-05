@@ -26,9 +26,7 @@ You are welcome to [read the script](../install.sh) first. It:
 
 The program needs nothing beyond the C library every desktop distribution
 has (glibc 2.28 or newer: from Debian 10, Ubuntu 18.10, Fedora 29 and RHEL 8
-on), so it runs on any current Linux distribution. An earlier installation of
-rM Drive's older Python version, or of RMfuse, is replaced, keeping your login
-and settings.
+on), so it runs on any current Linux distribution.
 
 Updates are offered in rM Drive's menu; running the installer again updates
 too. To remove rM Drive, see [Uninstalling](#uninstalling).

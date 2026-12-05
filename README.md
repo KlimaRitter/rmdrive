@@ -41,8 +41,7 @@ curl -fsSL https://raw.githubusercontent.com/KlimaRitter/rmdrive/master/install.
 The [installer](install.sh) installs FUSE 3 if it is missing (asking for your
 password), downloads the ready-made `rmdrive` program to your home folder and
 adds **rM Drive** to your app menu. Nothing else is needed; there is no
-Python or library to install. An older Python installation of rM Drive or
-RMfuse is replaced, keeping your login and settings.
+Python or library to install.
 
 **Updates** are offered in the tray menu and install with one click. To download the program by
 hand or build it from source, see the [manual](docs/manual.md#installation).
