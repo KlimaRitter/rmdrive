@@ -1113,7 +1113,7 @@ component ReportPage inherits Page {
         Divider { }
         Row {
             title: "Also attach the document's files";
-            subtitle: "Puts the reMarkable .zip and rM Drive's PDF in a folder for you to drag into the issue. With them, the problem can be found instead of guessed.";
+            subtitle: "A .zip and PDF to drag into the issue, so the problem can be found, not guessed.";
             Toggle {
                 accessible-name: "Also attach the document's files";
                 checked <=> Ctl.report-include-files;
@@ -1126,20 +1126,13 @@ component ReportPage inherits Page {
             padding-bottom: 14px;
             spacing: 10px;
             Banner {
-                text: "Personal details are removed as far as possible, but what's on the pages stays and becomes public: anyone on the internet can see and download your handwriting, typed text and the PDF. Only attach the files if nothing private is on the pages; otherwise, make a test page that shows the same problem and report that one.";
+                text: "Personal details are removed, but the pages are public: anyone can see your handwriting, text and PDF. Only attach if nothing private is on them.";
             }
 
             Text {
-                text: "Removed automatically: the name, folder, tags and dates · page thumbnails and handwriting recognition · the title, author, program and file name hidden inside PDFs and EPUBs, their attachments and earlier versions · your tablet's ids · in the text, the names of your other documents, your user name, computer name and home folder.";
+                text: "Removed: name, folder, tags, dates, thumbnails, hidden PDF and EPUB details, tablet ids, and your user, computer and other document names.";
                 font-size: 13px;
                 color: Theme.dim;
-                wrap: word-wrap;
-            }
-
-            Text {
-                text: "Not removed, because it is what gets drawn: your handwriting, typed text and everything on the pages.";
-                font-size: 13px;
-                color: Theme.text;
                 wrap: word-wrap;
             }
         }
