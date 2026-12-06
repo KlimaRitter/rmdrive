@@ -18,6 +18,10 @@ pub fn is_background(pid: u32) -> bool {
     let background = classify(comm.trim(), &cmdline);
     if background {
         log::debug!("Open from background process {pid} ({})", comm.trim());
+    } else {
+        // So an unknown program that opens documents on its own shows up
+        // in the log (journalctl --user -u rmdrive)
+        log::info!("Open from process {pid} ({})", comm.trim());
     }
     background
 }
