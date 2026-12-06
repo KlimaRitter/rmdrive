@@ -41,6 +41,33 @@ impl FontKind {
     }
 }
 
+/// How wide `text` is when set in `kind` at `size` (same units as `size`).
+/// Kerning is left out, as in the PDF, where glyphs are placed one by one.
+pub fn text_width(kind: FontKind, size: f64, text: &str) -> f64 {
+    thread_local! {
+        static FACES: std::cell::RefCell<BTreeMap<FontKind, Option<ttf_parser::Face<'static>>>> = Default::default();
+    }
+    FACES.with(|faces| {
+        let mut faces = faces.borrow_mut();
+        let face = faces
+            .entry(kind)
+            .or_insert_with(|| ttf_parser::Face::parse(kind.data(), 0).ok());
+        let Some(face) = face.as_ref() else {
+            return 0.0;
+        };
+        let upem = face.units_per_em() as f64;
+        let units: f64 = text
+            .chars()
+            .map(|c| {
+                face.glyph_index(c)
+                    .and_then(|g| face.glyph_hor_advance(g))
+                    .unwrap_or(0) as f64
+            })
+            .sum();
+        units * size / upem
+    })
+}
+
 /// Glyphs used so far, per font: new glyph ID -> (old glyph ID, text).
 #[derive(Default)]
 pub struct FontSet {
