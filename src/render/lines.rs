@@ -341,6 +341,8 @@ struct RootText {
     styles: HashMap<CrdtId, u8>,
     pos_x: f64,
     pos_y: f64,
+    /// How wide lines may be
+    width: f64,
 }
 
 fn read_point(r: &mut Reader, version: u8) -> R<Point> {
@@ -451,40 +453,150 @@ fn read_root_text(r: &mut Reader) -> R<RootText> {
         Ok((items, styles))
     })?;
     let (pos_x, pos_y) = r.subblock(3, |s| Ok((s.f64()?, s.f64()?)))?;
-    Ok(RootText { items, styles, pos_x, pos_y })
+    // Lines are as wide as the screen's text area unless the file says
+    let width = if r.remaining() > 0 && r.check_tag(4, TAG_BYTE4) { r.float(4)? } else { -2.0 * pos_x };
+    let width = if width.is_finite() && width > 100.0 { width } else { 936.0 };
+    Ok(RootText { items, styles, pos_x, pos_y, width })
 }
 
-/// The layout of typed text: offsets and line heights as found by rmc;
-/// sizes and fonts measured against the tablet.
-pub const TEXT_TOP_Y: f64 = -88.0;
 const TEXT_START_ANCHOR: CrdtId = CrdtId(0, 281474976710654);
 const TEXT_END_ANCHOR: CrdtId = CrdtId(0, 281474976710655);
 
-fn line_height(style: u8) -> f64 {
+/// How a paragraph of typed text is set: font, size, line pitch and indent,
+/// in screen pixels.  Measured against a photo of a reMarkable (software
+/// 3.x): with these numbers the lines break where the tablet breaks them.
+struct ParaStyle {
+    font: super::Font,
+    size: f64,
+    pitch: f64,
+    indent: f64,
+    /// The bullet or box, its font and its x offset from the text's left edge
+    marker: Option<(&'static str, super::Font, f64)>,
+}
+
+const BODY_SIZE: f64 = 31.0;
+const BULLET_INDENT: f64 = 46.5;
+const BULLET2_INDENT: f64 = 106.0;
+
+fn para_style(style: u8) -> ParaStyle {
+    use super::fonts::FontKind::{Sans, Serif};
+    let body = |indent, marker| ParaStyle {
+        font: Sans,
+        size: BODY_SIZE,
+        pitch: 45.0,
+        indent,
+        marker,
+    };
     match style {
-        1 | 3 => 70.0,
-        2 => 150.0,
-        4..=7 => 35.0,
-        _ => 70.0,
+        2 => ParaStyle {
+            font: Serif,
+            size: 68.0,
+            pitch: 88.0,
+            indent: 0.0,
+            marker: None,
+        },
+        3 => ParaStyle {
+            font: Serif,
+            size: 54.0,
+            pitch: 70.0,
+            indent: 0.0,
+            marker: None,
+        },
+        4 => body(BULLET_INDENT, Some(("•", Sans, 12.0))),
+        5 => body(BULLET2_INDENT, Some(("◦", Serif, 74.0))),
+        6 => body(BULLET_INDENT, Some(("□", Serif, 4.0))),
+        7 => body(BULLET_INDENT, Some(("□", Serif, 4.0))),
+        _ => body(0.0, None),
     }
+}
+
+/// From the baseline of one paragraph's last line to the next paragraph's
+/// first baseline.
+fn para_distance(prev: u8, next: u8) -> f64 {
+    match (prev, next) {
+        (_, 2) => 130.0,
+        (_, 3) => 112.0,
+        (2, _) => 90.0,
+        (3, _) => 65.0,
+        _ => 69.0,
+    }
+}
+
+/// Where the first baseline sits, below the text's position.
+const FIRST_BASELINE: f64 = -64.0;
+/// Handwriting anchored to text is placed relative to a point this far
+/// above the baseline of the line its anchor is on (as before: 88 pixels
+/// above the text's position for the first line).
+const ANCHOR_ABOVE_BASELINE: f64 = 24.0;
+
+/// Break a paragraph into lines no wider than `width`.  Each character
+/// comes with its font; lines break after spaces, or anywhere in a word
+/// longer than a line.  Returns the lines as lists of indices into `chars`.
+fn wrap(chars: &[(char, super::Font)], size: f64, width: f64) -> Vec<std::ops::Range<usize>> {
+    let w = |r: std::ops::Range<usize>| -> f64 {
+        chars[r]
+            .iter()
+            .map(|(c, f)| super::fonts::text_width(*f, size, c.encode_utf8(&mut [0; 4])))
+            .sum()
+    };
+    let mut lines = Vec::new();
+    let mut start = 0;
+    while start < chars.len() {
+        // Grow the line word by word
+        let mut end = start;
+        let mut fits_to = start;
+        while end < chars.len() {
+            let mut word_end = end;
+            while word_end < chars.len() && chars[word_end].0 != ' ' {
+                word_end += 1;
+            }
+            if w(start..word_end) > width && fits_to > start {
+                break;
+            }
+            if w(start..word_end) > width {
+                // One word longer than the line: break inside it
+                let mut cut = start + 1;
+                while cut < word_end && w(start..cut + 1) <= width {
+                    cut += 1;
+                }
+                fits_to = cut;
+                break;
+            }
+            while word_end < chars.len() && chars[word_end].0 == ' ' {
+                word_end += 1;
+            }
+            end = word_end;
+            fits_to = end;
+        }
+        lines.push(start..fits_to);
+        start = fits_to;
+    }
+    lines
 }
 
 /// Lines of typed text, and the y positions of text anchors.
 fn layout_text(text: Option<&RootText>) -> (Vec<TextLine>, HashMap<CrdtId, f64>) {
-    let top = 234.0 + TEXT_TOP_Y; // Where text starts on a page without any
+    let top = 234.0 + FIRST_BASELINE - ANCHOR_ABOVE_BASELINE; // Where text starts on a page without any
     let mut anchors = HashMap::from([(TEXT_START_ANCHOR, top), (TEXT_END_ANCHOR, top)]);
     let mut lines = Vec::new();
-    let Some(text) = text else { return (lines, anchors) };
+    let Some(text) = text else {
+        return (lines, anchors);
+    };
 
     // Expand strings to single characters, each with its own ID
     let mut chars: Vec<SeqItem<Option<TextValue>>> = Vec::new();
     for (item, deleted) in &text.items {
         let pieces: Vec<Option<TextValue>> = if *deleted > 0 {
-            (0..*deleted).map(|_| Some(TextValue::Str(String::new()))).collect()
+            (0..*deleted)
+                .map(|_| Some(TextValue::Str(String::new())))
+                .collect()
         } else {
             match &item.value {
                 TextValue::Format(f) => vec![Some(TextValue::Format(*f))],
-                TextValue::Str(s) => s.chars().map(|c| Some(TextValue::Str(c.to_string()))).collect(),
+                TextValue::Str(s) => s
+                    .chars()
+                    .map(|c| Some(TextValue::Str(c.to_string())))
+                    .collect(),
             }
         };
         if pieces.is_empty() {
@@ -494,8 +606,17 @@ fn layout_text(text: Option<&RootText>) -> (Vec<TextLine>, HashMap<CrdtId, f64>)
         let mut id = item.id;
         let mut left = item.left;
         for (i, p) in pieces.into_iter().enumerate() {
-            let right = if i + 1 < n { CrdtId(id.0, id.1 + 1) } else { item.right };
-            chars.push(SeqItem { id, left, right, value: p });
+            let right = if i + 1 < n {
+                CrdtId(id.0, id.1 + 1)
+            } else {
+                item.right
+            };
+            chars.push(SeqItem {
+                id,
+                left,
+                right,
+                value: p,
+            });
             left = id;
             id = right;
         }
@@ -514,51 +635,120 @@ fn layout_text(text: Option<&RootText>) -> (Vec<TextLine>, HashMap<CrdtId, f64>)
     let mut keys: std::collections::VecDeque<usize> = order.into_iter().collect();
 
     let is_newline = |i: usize| matches!(&chars[i].value, Some(TextValue::Str(s)) if s == "\n");
-    let mut y = text.pos_y + TEXT_TOP_Y;
-    anchors.insert(TEXT_START_ANCHOR, y);
+    let mut baseline = text.pos_y + FIRST_BASELINE;
+    let mut prev_style: Option<u8> = None;
+    let mut bold = false;
+    anchors.insert(TEXT_START_ANCHOR, baseline - ANCHOR_ABOVE_BASELINE);
     while !keys.is_empty() {
-        let start_id = if is_newline(keys[0]) { chars[keys.pop_front().unwrap()].id } else { END_MARKER };
-        let mut content = String::new();
-        let mut ids = Vec::new();
+        let start_id = if is_newline(keys[0]) {
+            chars[keys.pop_front().unwrap()].id
+        } else {
+            END_MARKER
+        };
+        let mut para: Vec<(char, bool, CrdtId)> = Vec::new();
         while let Some(&k) = keys.front() {
             match &chars[k].value {
                 Some(TextValue::Str(s)) if s == "\n" => break,
-                Some(TextValue::Str(s)) => {
-                    content.push_str(s);
-                    ids.push(chars[k].id);
-                }
+                Some(TextValue::Str(s)) => para.extend(s.chars().map(|c| (c, bold, chars[k].id))),
+                // Inline formatting: 1 starts bold, 2 ends it (3 and 4 are
+                // italics, which we have no font for)
+                Some(TextValue::Format(1)) => bold = true,
+                Some(TextValue::Format(2)) => bold = false,
                 _ => {}
             }
             keys.pop_front();
         }
         let style = text.styles.get(&start_id).copied().unwrap_or(1);
-        anchors.insert(start_id, y);
+        let ps = para_style(style);
+        if let Some(prev) = prev_style {
+            baseline += para_distance(prev, style);
+        }
+        prev_style = Some(style);
+        anchors.insert(start_id, baseline - ANCHOR_ABOVE_BASELINE);
         // Drawings anchored to the end of the text sit where the last
         // paragraph starts (measured against the tablet)
-        anchors.insert(TEXT_END_ANCHOR, y);
-        for id in ids {
-            anchors.insert(id, y);
+        anchors.insert(TEXT_END_ANCHOR, baseline - ANCHOR_ABOVE_BASELINE);
+
+        // Tabs and other control characters show as spaces
+        for c in &mut para {
+            if c.0.is_control() {
+                c.0 = ' ';
+            }
         }
-        y += line_height(style);
-        let content = content.trim();
-        if !content.is_empty() {
-            let bullet = match style {
-                4 => "•  ",
-                5 => "    ◦  ",
-                _ => "",
-            };
-            lines.push(TextLine {
-                x: text.pos_x,
-                y,
-                text: format!("{bullet}{content}"),
-                size: if style == 2 { 68.0 } else { 30.0 },
-                font: match style {
-                    2 => super::Font::Serif,
-                    3 => super::Font::SansBold,
-                    _ => super::Font::Sans,
-                },
-            });
+        let first = para.iter().position(|c| c.0 != ' ').unwrap_or(para.len());
+        let last = para
+            .iter()
+            .rposition(|c| c.0 != ' ')
+            .map_or(first, |i| i + 1);
+        for c in &para[..first] {
+            anchors.insert(c.2, baseline - ANCHOR_ABOVE_BASELINE);
         }
+        let para = &para[first..last];
+        let font_of = |b: bool| {
+            if b && ps.font == super::Font::Sans {
+                super::Font::SansBold
+            } else {
+                ps.font
+            }
+        };
+        let set: Vec<(char, super::Font)> = para.iter().map(|c| (c.0, font_of(c.1))).collect();
+        let x0 = text.pos_x + ps.indent;
+        let ranges = wrap(&set, ps.size, text.width - ps.indent);
+        let mut line_baseline = baseline;
+        for (n, range) in ranges.iter().enumerate() {
+            if n > 0 {
+                line_baseline += ps.pitch;
+            }
+            for c in &para[range.clone()] {
+                anchors.insert(c.2, line_baseline - ANCHOR_ABOVE_BASELINE);
+            }
+            // One run of text per font
+            let mut x = x0;
+            let mut i = range.start;
+            let end = set[..range.end]
+                .iter()
+                .rposition(|c| c.0 != ' ')
+                .map_or(range.start, |e| e + 1);
+            while i < end {
+                let font = set[i].1;
+                let mut j = i;
+                while j < end && set[j].1 == font {
+                    j += 1;
+                }
+                let run: String = set[i..j].iter().map(|c| c.0).collect();
+                let w = super::fonts::text_width(font, ps.size, &run);
+                lines.push(TextLine {
+                    x,
+                    y: line_baseline,
+                    text: run,
+                    size: ps.size,
+                    font,
+                });
+                x += w;
+                i = j;
+            }
+        }
+        if !para.is_empty() {
+            if let Some((mark, font, dx)) = ps.marker {
+                lines.push(TextLine {
+                    x: text.pos_x + dx,
+                    y: baseline,
+                    text: mark.into(),
+                    size: ps.size,
+                    font,
+                });
+                if style == 7 {
+                    lines.push(TextLine {
+                        x: text.pos_x + dx + 4.0,
+                        y: baseline,
+                        text: "×".into(),
+                        size: ps.size,
+                        font: super::Font::Sans,
+                    });
+                }
+            }
+        }
+        baseline = line_baseline;
     }
     (lines, anchors)
 }
@@ -704,4 +894,41 @@ fn walk(
         }
     }
     visiting.remove(&id);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::Font;
+
+    #[test]
+    fn wraps_after_spaces_and_inside_long_words() {
+        let text = "war vor Corona verboten, weil die PT unmittelbar vorort sein musste und nicht vertreten werden konnte";
+        let chars: Vec<(char, Font)> = text.chars().map(|c| (c, Font::Sans)).collect();
+        let lines: Vec<String> = wrap(&chars, BODY_SIZE, 1152.0 - BULLET_INDENT)
+            .into_iter()
+            .map(|r| {
+                chars[r]
+                    .iter()
+                    .map(|c| c.0)
+                    .collect::<String>()
+                    .trim_end()
+                    .to_string()
+            })
+            .collect();
+        // Where the tablet breaks it
+        assert_eq!(
+            lines,
+            [
+                "war vor Corona verboten, weil die PT unmittelbar vorort sein musste und",
+                "nicht vertreten werden konnte"
+            ]
+        );
+
+        let long: Vec<(char, Font)> = "x".repeat(200).chars().map(|c| (c, Font::Sans)).collect();
+        let lines = wrap(&long, BODY_SIZE, 500.0);
+        assert!(lines.len() > 1);
+        assert_eq!(lines.iter().map(|r| r.len()).sum::<usize>(), 200);
+        assert!(wrap(&[], BODY_SIZE, 500.0).is_empty());
+    }
 }
