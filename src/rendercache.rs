@@ -13,9 +13,14 @@ use sha2::{Digest, Sha256};
 
 use crate::paths;
 
+/// Raise this whenever rendering changes, so PDFs rendered by an older
+/// version are made again instead of being served from the cache.
+/// 1: typed text is wrapped (PR #55); before, the key had no number.
+const RENDERER: u32 = 1;
+
 pub fn make_key(doc_hash: Option<&str>, mode: &str, settings: &Value) -> Option<String> {
     let hash = doc_hash.filter(|h| !h.is_empty())?;
-    let text = serde_json::to_string(&serde_json::json!([hash, mode, settings])).ok()?;
+    let text = serde_json::to_string(&serde_json::json!([hash, mode, settings, RENDERER])).ok()?;
     Some(hex::encode(Sha256::digest(text.as_bytes())))
 }
 
