@@ -117,6 +117,13 @@ impl Window {
     fn show_report(&self, target: &str) {
         let _ = self.show_report.send(target.to_string());
     }
+
+    /// Close the window, as rM Drive is quitting from its tray menu.
+    fn close(&self) {
+        let _ = slint::invoke_from_event_loop(|| {
+            let _ = slint::quit_event_loop();
+        });
+    }
 }
 
 #[cfg(feature = "gui")]
@@ -128,6 +135,23 @@ impl Window {
 )]
 pub trait WindowRemote {
     fn show_report(&self, target: &str) -> zbus::Result<()>;
+    fn close(&self) -> zbus::Result<()>;
+}
+
+/// Close the app window, if one is open.  Gives up after a second, so a
+/// window that doesn't answer can't hold up quitting.
+#[cfg(feature = "gui")]
+pub async fn close_window() {
+    let close = async {
+        let conn = zbus::Connection::session().await?;
+        WindowRemoteProxy::new(&conn).await?.close().await
+    };
+    match tokio::time::timeout(std::time::Duration::from_secs(1), close).await {
+        Ok(Ok(())) => log::debug!("Closed the app window"),
+        // No window open (or one from before it could be closed)
+        Ok(Err(e)) => log::debug!("No app window closed: {e}"),
+        Err(_) => log::debug!("The app window didn't answer in time"),
+    }
 }
 
 /// Offer the settings on the session bus.  Keep the connection to keep

@@ -271,7 +271,15 @@ impl ksni::Tray for RmTray {
             crate::dialogs::open_path(crate::app::PROJECT_URL, token().as_deref())
         }));
         menu.push(MenuItem::Separator);
-        menu.push(item("Quit and unmount", "media-eject-symbolic", |t| t.app.quit.notify_one()));
+        menu.push(item("Quit and unmount", "media-eject-symbolic", |t| {
+            // The app window would only say "Not running" now, so it goes too
+            let app = t.app.clone();
+            tokio::spawn(async move {
+                #[cfg(feature = "gui")]
+                crate::ipc::close_window().await;
+                app.quit.notify_one();
+            });
+        }));
         menu
     }
 }
