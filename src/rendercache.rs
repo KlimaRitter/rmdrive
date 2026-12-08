@@ -16,7 +16,8 @@ use crate::paths;
 /// Raise this whenever rendering changes, so PDFs rendered by an older
 /// version are made again instead of being served from the cache.
 /// 1: typed text is wrapped (PR #55); before, the key had no number.
-const RENDERER: u32 = 1;
+/// 2: typed text sized and spaced like the tablet's own PDF export.
+const RENDERER: u32 = 2;
 
 pub fn make_key(doc_hash: Option<&str>, mode: &str, settings: &Value) -> Option<String> {
     let hash = doc_hash.filter(|h| !h.is_empty())?;
