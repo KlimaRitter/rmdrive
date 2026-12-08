@@ -9,6 +9,7 @@ pub mod fonts;
 pub mod lines;
 pub mod pdf;
 pub mod pens;
+mod rm_metrics;
 pub mod template_format;
 pub mod templates;
 

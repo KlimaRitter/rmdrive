@@ -462,9 +462,11 @@ fn read_root_text(r: &mut Reader) -> R<RootText> {
 const TEXT_START_ANCHOR: CrdtId = CrdtId(0, 281474976710654);
 const TEXT_END_ANCHOR: CrdtId = CrdtId(0, 281474976710655);
 
-/// How a paragraph of typed text is set: font, size, line pitch and indent,
-/// in screen pixels.  Measured against a photo of a reMarkable (software
-/// 3.x): with these numbers the lines break where the tablet breaks them.
+/// How a paragraph of typed text is set: font, size, line pitch, indent
+/// and bullet, in screen pixels.  Measured against a PDF that a reMarkable
+/// (software 3.x) exported of the same page.  The tablet's own fonts can't
+/// be shipped; Noto Sans at 30.8 px is about as wide as its sans at 32, so
+/// nearly all lines break at the same words (96% on a 10-page notebook).
 struct ParaStyle {
     font: super::Font,
     size: f64,
@@ -474,38 +476,24 @@ struct ParaStyle {
     marker: Option<(&'static str, super::Font, f64)>,
 }
 
-const BODY_SIZE: f64 = 31.0;
-const BULLET_INDENT: f64 = 46.5;
-const BULLET2_INDENT: f64 = 106.0;
+const BODY_SIZE: f64 = 30.8;
+const BODY_PITCH: f64 = 45.6;
+/// Text starts this far right of the text's position
+const TEXT_PAD: f64 = 4.0;
+const BULLET_INDENT: f64 = 48.0;
+const BULLET2_INDENT: f64 = 96.0;
 
 fn para_style(style: u8) -> ParaStyle {
     use super::fonts::FontKind::{Sans, Serif};
-    let body = |indent, marker| ParaStyle {
-        font: Sans,
-        size: BODY_SIZE,
-        pitch: 45.0,
-        indent,
-        marker,
-    };
+    let body = |indent, marker| ParaStyle { font: Sans, size: BODY_SIZE, pitch: BODY_PITCH, indent, marker };
     match style {
-        2 => ParaStyle {
-            font: Serif,
-            size: 68.0,
-            pitch: 88.0,
-            indent: 0.0,
-            marker: None,
-        },
-        3 => ParaStyle {
-            font: Serif,
-            size: 54.0,
-            pitch: 70.0,
-            indent: 0.0,
-            marker: None,
-        },
-        4 => body(BULLET_INDENT, Some(("•", Sans, 12.0))),
-        5 => body(BULLET2_INDENT, Some(("◦", Serif, 74.0))),
-        6 => body(BULLET_INDENT, Some(("□", Serif, 4.0))),
-        7 => body(BULLET_INDENT, Some(("□", Serif, 4.0))),
+        // The tablet's serif at 64 px; EB Garamond is narrower
+        2 => ParaStyle { font: Serif, size: 72.0, pitch: 76.1, indent: 0.0, marker: None },
+        3 => ParaStyle { font: Serif, size: 53.0, pitch: 54.7, indent: 0.0, marker: None },
+        4 => body(BULLET_INDENT, Some(("•", Sans, 20.0))),
+        5 => body(BULLET2_INDENT, Some(("◦", Serif, 68.0))),
+        6 => body(BULLET_INDENT, Some(("□", Serif, 16.0))),
+        7 => body(BULLET_INDENT, Some(("□", Serif, 16.0))),
         _ => body(0.0, None),
     }
 }
@@ -515,30 +503,45 @@ fn para_style(style: u8) -> ParaStyle {
 fn para_distance(prev: u8, next: u8) -> f64 {
     match (prev, next) {
         (_, 2) => 130.0,
-        (_, 3) => 112.0,
-        (2, _) => 90.0,
-        (3, _) => 65.0,
-        _ => 69.0,
+        (_, 3) => 114.6,
+        (2, _) => 70.4,
+        (3, _) => 66.1,
+        _ => 69.6,
     }
 }
 
-/// Where the first baseline sits, below the text's position.
-const FIRST_BASELINE: f64 = -64.0;
+/// Where the first baseline sits below the text's position.
+fn first_baseline(style: u8) -> f64 {
+    match style {
+        2 => 63.4,
+        3 => 46.7,
+        _ => FIRST_BODY_BASELINE,
+    }
+}
+const FIRST_BODY_BASELINE: f64 = 33.8;
+
 /// Handwriting anchored to text is placed relative to a point this far
-/// above the baseline of the line its anchor is on (as before: 88 pixels
-/// above the text's position for the first line).
-const ANCHOR_ABOVE_BASELINE: f64 = 24.0;
+/// above the baseline of the line its anchor is on: for plain text, 88
+/// pixels above the text's position on the first line, as before.
+const ANCHOR_ABOVE_BASELINE: f64 = FIRST_BODY_BASELINE + 88.0;
+
+/// How much room `c` takes in a line on the tablet.  Sans text is measured
+/// with the tablet's own widths, at the size that matches ours.
+fn char_width(c: char, font: super::Font, size: f64) -> f64 {
+    let ours = || super::fonts::text_width(font, size, c.encode_utf8(&mut [0; 4]));
+    match font {
+        super::Font::Sans => super::rm_metrics::sans_em(c).map_or_else(ours, |em| em * size * TABLET_SANS_SIZE / BODY_SIZE),
+        _ => ours(),
+    }
+}
+/// The tablet's body text size, which Noto Sans at BODY_SIZE stands in for
+const TABLET_SANS_SIZE: f64 = 32.0;
 
 /// Break a paragraph into lines no wider than `width`.  Each character
 /// comes with its font; lines break after spaces, or anywhere in a word
 /// longer than a line.  Returns the lines as lists of indices into `chars`.
 fn wrap(chars: &[(char, super::Font)], size: f64, width: f64) -> Vec<std::ops::Range<usize>> {
-    let w = |r: std::ops::Range<usize>| -> f64 {
-        chars[r]
-            .iter()
-            .map(|(c, f)| super::fonts::text_width(*f, size, c.encode_utf8(&mut [0; 4])))
-            .sum()
-    };
+    let w = |r: std::ops::Range<usize>| -> f64 { chars[r].iter().map(|(c, f)| char_width(*c, *f, size)).sum() };
     let mut lines = Vec::new();
     let mut start = 0;
     while start < chars.len() {
@@ -576,7 +579,7 @@ fn wrap(chars: &[(char, super::Font)], size: f64, width: f64) -> Vec<std::ops::R
 
 /// Lines of typed text, and the y positions of text anchors.
 fn layout_text(text: Option<&RootText>) -> (Vec<TextLine>, HashMap<CrdtId, f64>) {
-    let top = 234.0 + FIRST_BASELINE - ANCHOR_ABOVE_BASELINE; // Where text starts on a page without any
+    let top = 234.0 - 88.0; // Where text starts on a page without any
     let mut anchors = HashMap::from([(TEXT_START_ANCHOR, top), (TEXT_END_ANCHOR, top)]);
     let mut lines = Vec::new();
     let Some(text) = text else {
@@ -635,10 +638,10 @@ fn layout_text(text: Option<&RootText>) -> (Vec<TextLine>, HashMap<CrdtId, f64>)
     let mut keys: std::collections::VecDeque<usize> = order.into_iter().collect();
 
     let is_newline = |i: usize| matches!(&chars[i].value, Some(TextValue::Str(s)) if s == "\n");
-    let mut baseline = text.pos_y + FIRST_BASELINE;
+    let mut baseline = text.pos_y;
     let mut prev_style: Option<u8> = None;
     let mut bold = false;
-    anchors.insert(TEXT_START_ANCHOR, baseline - ANCHOR_ABOVE_BASELINE);
+    anchors.insert(TEXT_START_ANCHOR, text.pos_y - 88.0);
     while !keys.is_empty() {
         let start_id = if is_newline(keys[0]) {
             chars[keys.pop_front().unwrap()].id
@@ -660,9 +663,10 @@ fn layout_text(text: Option<&RootText>) -> (Vec<TextLine>, HashMap<CrdtId, f64>)
         }
         let style = text.styles.get(&start_id).copied().unwrap_or(1);
         let ps = para_style(style);
-        if let Some(prev) = prev_style {
-            baseline += para_distance(prev, style);
-        }
+        baseline += match prev_style {
+            Some(prev) => para_distance(prev, style),
+            None => first_baseline(style),
+        };
         prev_style = Some(style);
         anchors.insert(start_id, baseline - ANCHOR_ABOVE_BASELINE);
         // Drawings anchored to the end of the text sit where the last
@@ -692,8 +696,8 @@ fn layout_text(text: Option<&RootText>) -> (Vec<TextLine>, HashMap<CrdtId, f64>)
             }
         };
         let set: Vec<(char, super::Font)> = para.iter().map(|c| (c.0, font_of(c.1))).collect();
-        let x0 = text.pos_x + ps.indent;
-        let ranges = wrap(&set, ps.size, text.width - ps.indent);
+        let x0 = text.pos_x + TEXT_PAD + ps.indent;
+        let ranges = wrap(&set, ps.size, text.width - TEXT_PAD - ps.indent);
         let mut line_baseline = baseline;
         for (n, range) in ranges.iter().enumerate() {
             if n > 0 {
@@ -731,7 +735,7 @@ fn layout_text(text: Option<&RootText>) -> (Vec<TextLine>, HashMap<CrdtId, f64>)
         if !para.is_empty() {
             if let Some((mark, font, dx)) = ps.marker {
                 lines.push(TextLine {
-                    x: text.pos_x + dx,
+                    x: text.pos_x + TEXT_PAD + dx,
                     y: baseline,
                     text: mark.into(),
                     size: ps.size,
@@ -739,7 +743,7 @@ fn layout_text(text: Option<&RootText>) -> (Vec<TextLine>, HashMap<CrdtId, f64>)
                 });
                 if style == 7 {
                     lines.push(TextLine {
-                        x: text.pos_x + dx + 4.0,
+                        x: text.pos_x + TEXT_PAD + dx + 4.0,
                         y: baseline,
                         text: "×".into(),
                         size: ps.size,
@@ -905,7 +909,7 @@ mod tests {
     fn wraps_after_spaces_and_inside_long_words() {
         let text = "war vor Corona verboten, weil die PT unmittelbar vorort sein musste und nicht vertreten werden konnte";
         let chars: Vec<(char, Font)> = text.chars().map(|c| (c, Font::Sans)).collect();
-        let lines: Vec<String> = wrap(&chars, BODY_SIZE, 1152.0 - BULLET_INDENT)
+        let lines: Vec<String> = wrap(&chars, BODY_SIZE, 1152.0 - TEXT_PAD - BULLET_INDENT)
             .into_iter()
             .map(|r| {
                 chars[r]
