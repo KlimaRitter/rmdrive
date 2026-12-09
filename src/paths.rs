@@ -79,3 +79,27 @@ pub fn is_mount(path: &Path) -> bool {
     };
     meta.dev() != parent.dev() || meta.ino() == parent.ino()
 }
+
+/// The rM Drive program, to start another copy of it (the app window, the
+/// daemon).  An update replaces the file while rM Drive runs, and Linux then
+/// names the running one "…/rmdrive (deleted)", which can't be started; the
+/// new program is at the same path without that suffix.
+pub fn program() -> PathBuf {
+    let exe = std::env::current_exe().ok();
+    if let Some(exe) = &exe {
+        if exe.exists() {
+            return exe.clone();
+        }
+        if let Some(name) = exe.to_str().and_then(|s| s.strip_suffix(" (deleted)")) {
+            if Path::new(name).exists() {
+                return PathBuf::from(name);
+            }
+        }
+    }
+    let link = home().join(".local/bin/rmdrive");
+    if link.exists() {
+        return link;
+    }
+    // Found on PATH, if anywhere
+    PathBuf::from("rmdrive")
+}

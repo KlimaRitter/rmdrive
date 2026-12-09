@@ -116,30 +116,37 @@ fn run_window(report: Option<String>) -> i32 {
             }
         };
         let flags = zbus::fdo::RequestNameFlags::DoNotQueue.into();
-        match conn.request_name_with_flags(ipc::WINDOW_BUS_NAME, flags).await {
-            Ok(zbus::fdo::RequestNameReply::PrimaryOwner) | Ok(zbus::fdo::RequestNameReply::AlreadyOwner) => Ok(Some(conn)),
-            Ok(_) | Err(zbus::Error::NameTaken) => Err(()),
-            Err(e) => {
-                log::debug!("Could not own {}: {e}", ipc::WINDOW_BUS_NAME);
-                Ok(Some(conn))
+        for attempt in 0..2 {
+            match conn.request_name_with_flags(ipc::WINDOW_BUS_NAME, flags).await {
+                Ok(zbus::fdo::RequestNameReply::PrimaryOwner) | Ok(zbus::fdo::RequestNameReply::AlreadyOwner) => {
+                    return Ok(Some(conn));
+                }
+                Ok(_) | Err(zbus::Error::NameTaken) => {}
+                Err(e) => {
+                    log::debug!("Could not own {}: {e}", ipc::WINDOW_BUS_NAME);
+                    return Ok(Some(conn));
+                }
+            }
+            // Another window has the name: it shows itself (or the report)
+            match ask_open_window(&conn, report.as_deref()).await {
+                Ok(()) => return Err(0),
+                Err(e) if attempt == 0 => {
+                    // It doesn't answer, so it can't be used: one that
+                    // hangs would otherwise keep rM Drive from ever opening
+                    eprintln!("An rM Drive window is open but doesn't answer ({e}); replacing it.");
+                    end_stale_window(&conn).await;
+                }
+                Err(e) => {
+                    eprintln!("rM Drive is open already, but didn't answer: {e}");
+                    return Err(1);
+                }
             }
         }
+        Err(1)
     });
-    let Ok(conn) = conn else {
-        // Ask the open window to show the report instead
-        if let Some(target) = &report {
-            let asked = rt.block_on(async {
-                let conn = zbus::Connection::session().await?;
-                WindowRemoteProxy::new(&conn).await?.show_report(target).await
-            });
-            if let Err(e) = asked {
-                eprintln!("rM Drive is open already, but didn't answer: {e}");
-                return 1;
-            }
-            return 0;
-        }
-        eprintln!("rM Drive is open already.");
-        return 0;
+    let conn = match conn {
+        Ok(conn) => conn,
+        Err(code) => return code,
     };
 
     crate::decorations::select_backend();
@@ -218,9 +225,11 @@ fn run_window(report: Option<String>) -> i32 {
         report_poll.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
             while let Ok(target) = report_requests.try_recv() {
                 if let Some(ui) = weak.upgrade() {
-                    ctl(&ui).set_setup(false);
-                    show_report_for(&ui, &shared, target);
-                    let _ = ui.window().show();
+                    if !target.is_empty() {
+                        ctl(&ui).set_setup(false);
+                        show_report_for(&ui, &shared, target);
+                    }
+                    bring_to_front(&ui);
                 }
             }
         });
@@ -253,6 +262,69 @@ fn run_window(report: Option<String>) -> i32 {
             1
         }
     }
+}
+
+/// Ask the window that is open already to come to the front, or to show the
+/// report page.  Gives up after two seconds.
+async fn ask_open_window(conn: &zbus::Connection, report: Option<&str>) -> zbus::Result<()> {
+    let ask = async {
+        let window = WindowRemoteProxy::new(conn).await?;
+        match report {
+            Some(target) => window.show_report(target).await,
+            None => window.present().await,
+        }
+    };
+    match tokio::time::timeout(Duration::from_secs(2), ask).await {
+        Ok(result) => result,
+        Err(_) => Err(zbus::Error::Failure("no answer within 2 seconds".into())),
+    }
+}
+
+/// End a window process that owns the window's bus name but doesn't answer.
+async fn end_stale_window(conn: &zbus::Connection) {
+    let pid = async {
+        let dbus = zbus::fdo::DBusProxy::new(conn).await?;
+        let name = zbus::names::BusName::try_from(ipc::WINDOW_BUS_NAME)?;
+        dbus.get_connection_unix_process_id(name).await.map_err(zbus::Error::from)
+    };
+    let pid = match pid.await {
+        Ok(pid) if pid > 1 && pid != std::process::id() => pid as libc::pid_t,
+        Ok(_) => return,
+        Err(e) => {
+            log::debug!("Could not find the open window's process: {e}");
+            return;
+        }
+    };
+    // Only ever an rM Drive window: the name is ours, but check anyway
+    let is_window = std::fs::read(format!("/proc/{pid}/cmdline"))
+        .map(|c| c.split(|b| *b == 0).nth(1).is_some_and(|a| a == b"--app" || a == b"--settings" || a == b"--report"))
+        .unwrap_or(false);
+    if !is_window {
+        log::debug!("The window's bus name belongs to process {pid}, which isn't an rM Drive window");
+        return;
+    }
+    // SAFETY: kill only sends a signal
+    unsafe { libc::kill(pid, libc::SIGTERM) };
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if !std::path::Path::new(&format!("/proc/{pid}")).exists() {
+            return;
+        }
+    }
+    // SAFETY: as above; a stopped or hung process ignores SIGTERM
+    unsafe { libc::kill(pid, libc::SIGKILL) };
+    tokio::time::sleep(Duration::from_millis(100)).await;
+}
+
+/// Show the window and ask for it to come to the front, also when it was
+/// minimised or is behind others.
+fn bring_to_front(ui: &AppWindow) {
+    use slint::winit_030::WinitWindowAccessor;
+    let _ = ui.window().show();
+    ui.window().with_winit_window(|w| {
+        w.set_minimized(false);
+        w.focus_window();
+    });
 }
 
 /// The app icon, drawn from its SVG.
@@ -606,7 +678,7 @@ fn connect_callbacks(ui: &AppWindow, shared: &Rc<Shared>) {
             ask_running(ui, shared, |p| async move { p.logout().await }, "Logged out")
         } else {
             // The same as rmdrive --logout
-            let status = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--logout").status());
+            let status = std::process::Command::new(paths::program()).arg("--logout").status();
             match status {
                 Ok(s) if s.success() => notice(ui, shared, "Logged out"),
                 Ok(_) => ctl(ui).set_error_text("Could not log out. Try rmdrive --logout in a terminal.".into()),
@@ -889,7 +961,7 @@ fn start_rmdrive() -> std::io::Result<()> {
         Command::new("systemctl").args(["--user", "start", service::UNIT_NAME]).spawn()?;
         return Ok(());
     }
-    let mut child = Command::new(std::env::current_exe()?)
+    let mut child = Command::new(paths::program())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -1000,8 +1072,7 @@ pub fn open_report(doc_id: &str, token: Option<&str>) {
 
 fn spawn_window(args: &[&str], token: Option<&str>) {
     use std::os::unix::process::CommandExt;
-    let Ok(exe) = std::env::current_exe() else { return };
-    let mut cmd = std::process::Command::new(exe);
+    let mut cmd = std::process::Command::new(paths::program());
     cmd.args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())

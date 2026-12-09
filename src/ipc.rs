@@ -101,7 +101,8 @@ impl SettingsService {
 /// a document.  Owning its name keeps it to one window.
 #[cfg(feature = "gui")]
 pub struct Window {
-    /// Asks the window to show the report page for a document
+    /// Asks the window to show the report page for a document, or with an
+    /// empty target only to come to the front
     pub show_report: std::sync::mpsc::Sender<String>,
 }
 
@@ -116,6 +117,26 @@ impl Window {
     /// Show the report page for a document (its id, or a path in the folder).
     fn show_report(&self, target: &str) {
         let _ = self.show_report.send(target.to_string());
+    }
+
+    /// Bring the window to the front: rM Drive's "Settings…" was chosen
+    /// while it is open already.
+    ///
+    /// Answers only once the window's event loop has run, so a window that
+    /// has stopped (or hangs) can be told apart from one that is open.
+    async fn present(&self) -> zbus::fdo::Result<()> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        slint::invoke_from_event_loop(move || {
+            let _ = tx.send(());
+        })
+        .map_err(|e| zbus::fdo::Error::Failed(format!("The window has closed: {e}")))?;
+        match tokio::time::timeout(std::time::Duration::from_secs(1), rx).await {
+            Ok(Ok(())) => {}
+            _ => return Err(zbus::fdo::Error::Failed("The window doesn't respond".into())),
+        }
+        self.show_report
+            .send(String::new())
+            .map_err(|_| zbus::fdo::Error::Failed("The window has closed".into()))
     }
 
     /// Close the window, as rM Drive is quitting from its tray menu.
@@ -135,6 +156,7 @@ impl Window {
 )]
 pub trait WindowRemote {
     fn show_report(&self, target: &str) -> zbus::Result<()>;
+    fn present(&self) -> zbus::Result<()>;
     fn close(&self) -> zbus::Result<()>;
 }
 

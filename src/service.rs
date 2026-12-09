@@ -32,7 +32,7 @@ fn rmdrive_command() -> String {
     if let Some(found) = which("rmdrive") {
         return found.display().to_string();
     }
-    std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "rmdrive".into())
+    paths::program().display().to_string()
 }
 
 pub fn unit_text(mountpoint: &Path) -> String {
