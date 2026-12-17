@@ -22,6 +22,10 @@ RMfuse for today's reMarkable Cloud.
   open or looks wrong, with anonymised files to attach: hidden
   PDF and EPUB details, tablet ids, other document names, your user name and
   home folder are removed.
+- **DOCX upload:** drag a Word document into the folder and it is converted
+  to PDF with LibreOffice and uploaded like one. LibreOffice is an optional
+  dependency: without it, rM Drive works as before and only `.docx` files
+  are refused with a message.
 - **Installer and updates**: one command installs a single ready-made program
   for x86_64 and ARM64 (glibc 2.28 or newer); updates are offered in the app,
   `--uninstall` removes it, and every pull request gets a test build
