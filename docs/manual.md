@@ -177,8 +177,9 @@ away.
 ## Changing things
 
 - **Uploading:** drag or copy PDF or EPUB files into the folder. They appear
-  on your reMarkable the next time it syncs. Other kinds of files are refused,
-  with a notification.
+  on your reMarkable the next time it syncs. Word documents (`.docx`) work
+  too: they are converted to PDF with LibreOffice, which needs to be
+  installed for this. Other kinds of files are refused, with a notification.
 - **Downloading:** drag or copy documents out of the folder. What you get
   depends on the mode (see above): a PDF with your handwriting drawn in, the
   original file, or the complete reMarkable document as a `.zip`.
