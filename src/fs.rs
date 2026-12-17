@@ -707,13 +707,13 @@ impl RmFs {
             basename = ext;
             ext = String::new();
         }
-        if !ext.is_empty() && !["pdf", "epub", "zip", "rmdoc"].contains(&ext.to_lowercase().as_str()) {
+        if !ext.is_empty() && !["pdf", "epub", "zip", "rmdoc", "docx"].contains(&ext.to_lowercase().as_str()) {
             // Refuse straight away, so the copy fails visibly
-            log::warn!("Refusing to create {display}: only PDF and EPUB files can be uploaded");
+            log::warn!("Refusing to create {display}: only PDF, EPUB and DOCX files can be uploaded");
             if !name.starts_with(b".") {
                 status().notify_keyed(
                     &format!("Cannot upload {display}"),
-                    "Only PDF, EPUB and reMarkable document (.rmdoc or raw .zip) files can be uploaded.",
+                    "Only PDF, EPUB, DOCX (with LibreOffice) and reMarkable document (.rmdoc or raw .zip) files can be uploaded.",
                     false,
                     None,
                     Some(&format!("refuse {display}")),
@@ -798,6 +798,21 @@ impl RmFs {
         } else if data.len() >= 38 && data[..100.min(data.len())].windows(28).any(|w| w == b"mimetypeapplication/epub+zip") {
             DocType::Epub
         } else if data.starts_with(b"PK") {
+            if crate::convert::looks_like_docx(&data) {
+                let _busy = status().busy(&format!("Converting {name}"));
+                return match crate::convert::to_pdf("docx", &data).await {
+                    Ok(pdf) => self.upload(doc, pdf).await,
+                    Err(e) => {
+                        log::error!("Cannot convert {name}: {e}");
+                        if e.is_not_installed() {
+                            status().notify_keyed(&format!("Upload failed: {name}"), "Uploading DOCX files needs LibreOffice (soffice) installed.", true, None, None);
+                        } else {
+                            status().notify_keyed(&format!("Upload failed: {name}"), &e.to_string(), true, None, None);
+                        }
+                        Err(Errno::EIO)
+                    }
+                };
+            }
             let _busy = status().busy(&format!("Uploading {name}"));
             return match self.tree.import_raw(doc, &data).await {
                 Ok(()) => {
@@ -820,7 +835,7 @@ impl RmFs {
             };
         } else {
             log::error!("Error: Not a PDF or EPUB file (file was {name})");
-            status().notify_keyed(&format!("Upload failed: {name}"), "Only PDF and EPUB files can be uploaded to the reMarkable.", true, None, None);
+            status().notify_keyed(&format!("Upload failed: {name}"), "Only PDF, EPUB and DOCX files can be uploaded to the reMarkable.", true, None, None);
             return Err(Errno::EIO);
         };
         let _busy = status().busy(&format!("Uploading {name}"));
