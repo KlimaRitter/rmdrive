@@ -13,8 +13,9 @@ Moving files to and from your tablet is as easy as with a USB stick.
   <br><sub>16 seconds · click for the video with sound</sub>
 </p>
 
-- **Upload:** drag a PDF or EPUB into the folder, and it's on your
-  reMarkable the next time it syncs.
+- **Upload:** drag a PDF, EPUB or Word document into the folder, and it's on
+  your reMarkable the next time it syncs. Word documents are converted to PDF
+  with LibreOffice, if it is installed.
 - **Download:** drag any document out of the folder, and you get a PDF with
   your handwriting, highlights and page templates drawn in.
 - **Organise:** rename, move and delete documents and folders with any file
