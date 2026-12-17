@@ -78,6 +78,11 @@ pub async fn to_pdf(ext: &str, data: &[u8]) -> Result<Vec<u8>, ConvertError> {
     if let Err(e) = std::fs::create_dir_all(&dir.0) {
         return Err(ConvertError::Temp(e.to_string()));
     }
+    // Only we may read the document while it is converted.
+    use std::os::unix::fs::PermissionsExt;
+    if let Err(e) = std::fs::set_permissions(&dir.0, std::fs::Permissions::from_mode(0o700)) {
+        return Err(ConvertError::Temp(e.to_string()));
+    }
     let input = dir.0.join(format!("document.{ext}"));
     let profile = dir.0.join("profile");
     let output = dir.0.join("document.pdf");
