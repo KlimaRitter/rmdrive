@@ -801,7 +801,9 @@ impl RmFs {
             if crate::convert::looks_like_docx(&data) {
                 let _busy = status().busy(&format!("Converting {name}"));
                 return match crate::convert::to_pdf("docx", &data).await {
-                    Ok(pdf) => self.upload(doc, pdf).await,
+                    // Boxed, because an async function cannot call itself
+                    // recursively otherwise.
+                    Ok(pdf) => Box::pin(self.upload(doc, pdf)).await,
                     Err(e) => {
                         log::error!("Cannot convert {name}: {e}");
                         if e.is_not_installed() {
