@@ -45,6 +45,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: test-${{ matrix.arch }}
+      - name: Install LibreOffice for the DOCX conversion test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-writer
       - run: cargo test
       - name: Builds without the settings window too
         run: cargo check --no-default-features
